@@ -13,6 +13,7 @@ from src.ai.llm.base import LLMProvider, is_arithmetic_question
 from src.core.logging import log_execution_time
 from src.schemas.llm import LLMAnswerSchema
 from src.utils.retry import load_with_retry
+from src.middleware.ai_capacity import remaining_model_time
 
 
 class QwenLLMProvider(LLMProvider):
@@ -100,6 +101,7 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
         return tokenizer, model
 
     def _generate_text(self, system, question, max_new_tokens=256, max_time=12, max_input_tokens=None):
+        remaining_model_time(max_time)
         started = perf_counter()
         prompt = self.tokenizer.apply_chat_template(
             [{'role': 'system', 'content': system}, {'role': 'user', 'content': question}],
@@ -107,14 +109,23 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
         )
         token_options = {"truncation": True, "max_length": max_input_tokens} if max_input_tokens else {}
         tokens = self.tokenizer(prompt, return_tensors='pt', **token_options).to(self.device)
+        max_time = remaining_model_time(max_time)
+        decode_started = perf_counter()
         with torch.inference_mode():
             generation_options = {"max_time": max_time} if max_time else {}
             output = self.model.generate(**tokens, max_new_tokens=max_new_tokens, do_sample=False, **generation_options)
         logging.getLogger(__name__).info(
-            "LLM decode | input_tokens=%s | output_tokens=%s | limit=%s | duration=%.3fs",
+            "LLM decode | stage=%s | input_tokens=%s | output_tokens=%s | limit=%s | duration=%.3fs",
+            next((name for name, value in vars(type(self)).items()
+                  if name.endswith('_PROMPT') and value == system), 'custom'),
             tokens['input_ids'].shape[-1], output.shape[-1] - tokens['input_ids'].shape[-1],
             max_time, perf_counter() - started,
         )
+        # Do not interpret a budget-truncated response as missing evidence, or
+        # continue with verification/repair/fallback calls in the same worker.
+        remaining_model_time()
+        if max_time and perf_counter() - decode_started >= max_time:
+            raise TimeoutError("LLM decode time limit exceeded")
         return self.tokenizer.decode(
             output[0][tokens['input_ids'].shape[-1]:], skip_special_tokens=True,
         ).strip()
@@ -196,7 +207,7 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
         if not passages:
             return LLMAnswerSchema(answerable=False, answer=None)
         excerpts = '\n\n'.join(
-            f'Фрагмент {index}:\n{passage.ranking_text}'
+            f'Фрагмент {index}:\n{passage.answering_text}'
             for index, passage in enumerate(passages, 1)
         )
         request = excerpts + '\n\nВопрос пользователя: ' + question
@@ -207,7 +218,7 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
             parsed = self._parse_answer(raw, passages)
             if parsed:
                 answer, indices = parsed
-                cited = '\n\n'.join(passages[index - 1].ranking_text for index in indices)
+                cited = '\n\n'.join(passages[index - 1].answering_text for index in indices)
                 missing_labels = self._unsupported_ui_labels(answer, cited)
                 if missing_labels:
                     repair_hint = ('В источнике не найдены названия элементов интерфейса: '

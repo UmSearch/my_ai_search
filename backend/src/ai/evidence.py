@@ -13,6 +13,10 @@ class EvidencePassage:
     def ranking_text(self):
         return f"{self.title}\n{self.section}\n{self.text}"
 
+    @property
+    def answering_text(self):
+        return f"{self.title}\n{display_section(self.section)}\n{clean_answer_headings(self.text)}"
+
 
 def compatible_title(title, question):
     query = question.casefold()
@@ -148,10 +152,16 @@ def display_section(section):
 
 def render_answer(passage):
     section = display_section(passage.section)
-    answer = (section + '\n\n' if section else '') + passage.text
+    answer = (section + '\n\n' if section else '') + clean_answer_headings(passage.text)
     if re.search(r'(?:нажмите|кликните|клавиш[ау]|кнопк[ау])\s*[.→)]', answer, re.I):
         answer += '\n\nВ текстовой выгрузке пропущены обозначения некоторых кнопок; они доступны в исходной инструкции.'
     return answer
+
+
+def clean_answer_headings(text):
+    # Only remove unfinished Markdown headings, never instruction sentences.
+    return re.sub(r'(?m)^#{1,6}[ \t]+([^\n]+)$',
+                  lambda match: match[0] if display_section(match[1]) else '', text).strip()
 
 
 def split_evidence_blocks(passages, preserve_procedures=False):
@@ -217,7 +227,7 @@ def render_evidence_blocks(passages):
         section = display_section(passage.section)
         if scope != previous and section:
             parts.append(section)
-        parts.append(passage.text)
+        parts.append(clean_answer_headings(passage.text))
         previous = scope
     answer = '\n\n'.join(parts)
     if re.search(r'(?:нажмите|кликните|клавиш[ау]|кнопк[ау])\s*[.→)]', answer, re.I):

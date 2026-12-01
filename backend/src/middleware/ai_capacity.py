@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 from functools import partial
 from time import perf_counter
 
@@ -12,6 +12,17 @@ _support_jobs = set()
 model_deadline = ContextVar("model_deadline", default=None)
 _rag_jobs = set()
 logger = logging.getLogger(__name__)
+
+
+def remaining_model_time(limit=None):
+    """Share the request budget with synchronous decoders and their retries."""
+    deadline = model_deadline.get()
+    if deadline is None:
+        return limit
+    remaining = deadline - perf_counter()
+    if remaining <= 0:
+        raise TimeoutError("RAG model budget exhausted")
+    return min(limit, remaining) if limit else remaining
 
 
 async def run_support_model(function, *args, timeout=45):
@@ -55,11 +66,13 @@ async def run_model(function, *args, **kwargs):
 async def _run_model(function, *args, **kwargs):
     queued = perf_counter()
     async with _model_lock:
+        remaining_model_time()
         started = perf_counter()
         operation = getattr(function, "__qualname__", type(function).__name__)
         logger.info("Model start | operation=%s | queue=%.3fs", operation, started - queued)
+        context = copy_context()
         future = asyncio.get_running_loop().run_in_executor(
-            None, partial(function, *args, **kwargs),
+            None, partial(context.run, partial(function, *args, **kwargs)),
         )
         try:
             return await asyncio.shield(future)
