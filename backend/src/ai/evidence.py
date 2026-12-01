@@ -139,8 +139,16 @@ def deserialize_evidence(context):
     return passages
 
 
+def display_section(section):
+    # PDF page headers can end mid-phrase. They are useful for retrieval,
+    # but an unfinished label should not be printed as part of the answer.
+    return ' → '.join(part for part in section.split(' → ') if part.strip()
+                     and not re.search(r'\b(?:на|в|во|для|по|с|со|о|об|от|к|из|и|или)\s*$', part, re.I))
+
+
 def render_answer(passage):
-    answer = (passage.section + '\n\n' if passage.section else '') + passage.text
+    section = display_section(passage.section)
+    answer = (section + '\n\n' if section else '') + passage.text
     if re.search(r'(?:нажмите|кликните|клавиш[ау]|кнопк[ау])\s*[.→)]', answer, re.I):
         answer += '\n\nВ текстовой выгрузке пропущены обозначения некоторых кнопок; они доступны в исходной инструкции.'
     return answer
@@ -206,8 +214,9 @@ def render_evidence_blocks(passages):
             continue
         seen.add(identity)
         scope = (passage.title, passage.section)
-        if scope != previous and passage.section:
-            parts.append(passage.section)
+        section = display_section(passage.section)
+        if scope != previous and section:
+            parts.append(section)
         parts.append(passage.text)
         previous = scope
     answer = '\n\n'.join(parts)

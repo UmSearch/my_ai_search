@@ -96,6 +96,21 @@ async def advance(state, message, history, llm=None, timeout=15, *, button=False
             exact = next((item for item in options if item["label"] == mapped), None)
         if exact:
             return atol_answer_router.propose(state, flow["node"], exact["label"], message)
+        # Explicit symptoms can correct an earlier category selection. Search only
+        # reviewed symptom entries for this family, before asking the model.
+        symptoms = [
+            (key, item) for key, node in nodes.items() if key.startswith(family + "_")
+            for item in node.get("choices", [])
+            if item.get("action") == "select_problem"
+            and nodes[item["next"]].get("pattern")
+            and matches([nodes[item["next"]]["pattern"]], message)
+            and applicable_choice(nodes, key, item, message)
+            and item["next"] not in flow.get("rejected_targets", [])
+        ]
+        unique = {item["next"]: (key, item) for key, item in symptoms}
+        if len(unique) == 1:
+            key, item = next(iter(unique.values()))
+            return atol_answer_router.propose(state, key, item["label"], message)
         if any(current.get('answer_rejections', {}).get(item['label'])
                and not applicable_choice(nodes, flow['node'], item, message) for item in options):
             return state, "Уточните результат текущей проверки или выберите подходящую кнопку.\n\n" + atol_support_tree.render(state)

@@ -1,6 +1,7 @@
 import os
 import json
 import re
+import logging
 from time import perf_counter
 
 import torch
@@ -98,7 +99,8 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
         model.eval()
         return tokenizer, model
 
-    def _generate_text(self, system, question, max_new_tokens=256, max_time=None, max_input_tokens=None):
+    def _generate_text(self, system, question, max_new_tokens=256, max_time=12, max_input_tokens=None):
+        started = perf_counter()
         prompt = self.tokenizer.apply_chat_template(
             [{'role': 'system', 'content': system}, {'role': 'user', 'content': question}],
             tokenize=False, add_generation_prompt=True, enable_thinking=False,
@@ -108,6 +110,11 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
         with torch.inference_mode():
             generation_options = {"max_time": max_time} if max_time else {}
             output = self.model.generate(**tokens, max_new_tokens=max_new_tokens, do_sample=False, **generation_options)
+        logging.getLogger(__name__).info(
+            "LLM decode | input_tokens=%s | output_tokens=%s | limit=%s | duration=%.3fs",
+            tokens['input_ids'].shape[-1], output.shape[-1] - tokens['input_ids'].shape[-1],
+            max_time, perf_counter() - started,
+        )
         return self.tokenizer.decode(
             output[0][tokens['input_ids'].shape[-1]:], skip_special_tokens=True,
         ).strip()

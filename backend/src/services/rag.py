@@ -1,5 +1,7 @@
-from src.middleware.ai_capacity import run_model
+from src.middleware.ai_capacity import run_model, model_deadline
+from src.config import settings
 import logging
+import asyncio
 import re
 from time import perf_counter
 
@@ -36,6 +38,19 @@ class RAGService(BaseService):
 
     @log_execution_time("RAG")
     async def answer(
+        self, question: str, candidate_k: int = 40, lexical_k: int = 20,
+        top_k: int = 8, threshold: float = 0.03,
+    ) -> RAGResultSchema:
+        token = model_deadline.set(perf_counter() + settings.RAG_MODEL_BUDGET_SECONDS)
+        try:
+            return await asyncio.wait_for(
+                self._answer(question, candidate_k, lexical_k, top_k, threshold),
+                timeout=settings.RAG_MODEL_BUDGET_SECONDS,
+            )
+        finally:
+            model_deadline.reset(token)
+
+    async def _answer(
         self,
         question: str,
         candidate_k: int = 40,
@@ -286,6 +301,9 @@ class RAGService(BaseService):
         ranked_passages = sorted(zip(passages, passage_scores, strict=True),
                                  key=lambda item: item[1], reverse=True)
         context = serialize_evidence([p for p, _ in ranked_passages[:8]])
+
+        logger.info("RAG evidence | passages=%s | duration=%.2fs", len(passages), perf_counter() - started)
+        started = perf_counter()
 
         answer_llm = await run_model(
             self.llm.generate,

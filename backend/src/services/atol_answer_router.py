@@ -95,9 +95,23 @@ def propose(state, question, label, message):
 def accept(state, offer):
     flow = state["_atol_tree"]
     if offer["question"] != flow["node"]:
+        if offer["question"].startswith(("viki_", "pirit_")):
+            state.setdefault("problem_changes", []).append({
+                "previous": state.get("problem"), "current": offer["description"],
+                "previous_node": flow["node"],
+                "previous_facts": state.get("paper_facts", {}),
+                "previous_diagnostic_facts": state.get("diagnostic_facts", {}),
+            })
+            for field in ("answers", "rejected_targets"):
+                flow.pop(field, None)
+            for field in ("paper_facts", "diagnostic_facts"):
+                state.pop(field, None)
         flow["node"] = offer["question"]
         state.pop("check_result", None)
     state, answer = atol_support_tree.advance(state, offer["label"])
+    flow = state["_atol_tree"]
+    if flow.get("problem_node") == flow["node"]:
+        state["problem"] = offer["description"]
     state["observations"][-1].update(answer=offer["description"], selected_answer=offer["label"])
     return state, answer
 

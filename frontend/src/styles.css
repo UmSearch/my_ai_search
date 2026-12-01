@@ -2297,6 +2297,9 @@ span:not(.details-chevron) {
     flex: 1;
     min-width: 0;
     font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .mobile-toolbar button,

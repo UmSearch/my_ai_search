@@ -91,6 +91,9 @@ class ChatService(BaseService):
         )
         try:
             result = await self.rag_service.answer(data.message)
+        except TimeoutError as ex:
+            logger.warning("RAG model budget exhausted | conversation_id=%s", data.conversation_id)
+            raise AIServiceUnavailableException from ex
         except Exception as ex:
             logger.exception(
                 "RAG processing failed | conversation_id=%s", data.conversation_id

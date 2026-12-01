@@ -14,6 +14,8 @@ htmlcov/
 *.egg-info/
 # Frontend
 node_modules/
+test-results/
+playwright-report/
 dist/
 # Local reports, data and backups
 backend/data/knowledge_assets/

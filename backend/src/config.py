@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     MODE: Literal["test", "local", "dev", "prod"]
     ENABLE_DOCS: bool = False
     LOAD_SEARCH_MODELS: bool = True
+    RAG_MODEL_BUDGET_SECONDS: float = Field(default=30, ge=1, le=120)
     SUPPORT_MODEL_TIMEOUT_SECONDS: float = Field(default=45, ge=1, le=120)
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     AUTH_COOKIE_SECURE: bool = False

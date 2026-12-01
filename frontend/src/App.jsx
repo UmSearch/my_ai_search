@@ -683,7 +683,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
   return (
     <div className="app-shell">
-      <button className="support-launch" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>
+      {!isMobile && <button className="support-launch" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>}
       {supportOpen && user && <SupportWorkspace user={user} onClose={() => setSupportOpen(false)} />}
 
       <Sidebar
@@ -746,6 +746,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
           <header className="mobile-toolbar">
             <button type="button" aria-label="Открыть историю диалогов" aria-controls="history-panel" aria-expanded={mobilePanel === "history"} onClick={() => setMobilePanel("history")}>☰</button>
             <strong>Умный поиск</strong>
+            <button type="button" className="mobile-details-button" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>
             <button type="button" className="mobile-details-button" aria-controls="details-panel" aria-expanded={mobilePanel === "details"} onClick={() => setMobilePanel("details")}>Источники</button>
           </header>
 
