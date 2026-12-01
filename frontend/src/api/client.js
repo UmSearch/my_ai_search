@@ -62,6 +62,9 @@ function getUserMessage(status, code, fallback) {
   }
 
   if (status >= 500) {
+    if (status === 502 || status === 503 || status === 504) {
+      return "Сервер ещё запускается или временно недоступен. Дождитесь готовности и повторите запрос."
+    }
     return "На сервере произошла ошибка. Попробуйте ещё раз."
   }
 
@@ -69,7 +72,7 @@ function getUserMessage(status, code, fallback) {
 }
 
 
-async function request(path, options = {}) {
+export async function request(path, options = {}) {
   let response
 
   try {
@@ -189,13 +192,25 @@ export function getMessageHistory(conversationId) {
 
 export function sendMessage(
   conversationId,
-  message
+  message,
+  choiceId = null,
+  requestId = undefined
 ) {
   return request("/chat/messages", {
     method: "POST",
     body: JSON.stringify({
       conversation_id: conversationId,
       message,
+      choice_id: choiceId,
+      request_id: requestId,
     }),
   })
+}
+
+
+export function adminRequest(path, { method = "GET", data, signal } = {}) {
+  return request(`/admin/${path}`, {
+    method, signal, cache: "no-store",
+    ...(data === undefined ? {} : { body: JSON.stringify(data) }),
+  });
 }

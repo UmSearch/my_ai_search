@@ -13,14 +13,24 @@ class EvidencePassage:
     def ranking_text(self):
         return f"{self.title}\n{self.section}\n{self.text}"
 
+    @property
+    def answering_text(self):
+        return f"{self.title}\n{display_section(self.section)}\n{clean_answer_headings(self.text)}"
+
 
 def compatible_title(title, question):
     query = question.casefold()
+    equipment_families = (r'вики\s*принт', r'пирит', r'fprint')
+    requested = {family for family in equipment_families if re.search(family, query)}
+    documented = {family for family in equipment_families if re.search(family, title, re.I)}
+    if requested and documented and requested.isdisjoint(documented):
+        return False
     platforms = {
         'setretail10', 'setretail', 'set10', 'settouch', 'setcentrum',
         'setcentrum10', 'setkit', 'setloyalty', 'pos', 'касса', 'клавиатурная касса',
     }
-    formats = {'XML', 'JSON', 'CSV', 'HTTP', 'HTTPS', 'HTML', 'HTML5', 'PDF', 'SQL', 'POS'}
+    formats = {'XML', 'JSON', 'CSV', 'HTTP', 'HTTPS', 'HTML', 'HTML5', 'PDF', 'SQL', 'POS',
+               'WINDOWS', 'LINUX'}
     parts = [p.strip(' ▪️◾️') for p in re.split('[▪◾]', title) if p.strip(' ▪️◾️')]
     if len(parts) > 1 and parts[0].casefold() not in platforms:
         prefix = parts[0].casefold()
@@ -28,6 +38,7 @@ def compatible_title(title, question):
         if prefix not in query and not any(word[:5] in query for word in words):
             return False
     for name in re.findall(r'\b[A-Za-z][A-Za-z0-9_-]{2,}\b', title):
+        name = name.rstrip('-_')
         if (not name.islower() and not name.startswith('Set')
                 and name.upper() not in formats and name.casefold() not in platforms
                 and name.casefold() not in query):
@@ -67,15 +78,17 @@ def _units(body):
         if text.endswith(':') and '\n' not in text and len(text) < 100:
             label = text
             continue
+        is_step = bool(re.match(r'^\d+(?:[.)]\s|\s+(?=[А-ЯA-Z]))', text))
         table = ' | ' in text and '```' not in text
         pieces = text.splitlines() if table else [text]
         for piece in pieces:
             value = piece.strip()
             if value:
                 names = [name for _, name in path] + ([label.rstrip(':')] if label else [])
-                result.append((' → '.join(names),
-                               (label + '\n' if label else '') + value, table))
-        label = ''
+                prefix = label + '\n' if label and not is_step else ''
+                result.append((' → '.join(names), prefix + value, table))
+        if not is_step:
+            label = ''
     return result
 
 
@@ -87,8 +100,7 @@ def collect_evidence(context, question, max_section_chars=4500):
         if not compatible_title(title, question):
             continue
         units = _units(body)
-        if (len(body) <= 3500 and '[… ]' not in body and 'Раздел документа:' not in body
-                and re.search(r'(?m)^#{1,6} ', body)):
+        if len(body) <= 3500 and '[… ]' not in body and 'Раздел документа:' not in body:
             passages.append(EvidencePassage(title, '', body.strip()))
         groups = {}
         for index, (section, text, table) in enumerate(units):
@@ -131,17 +143,35 @@ def deserialize_evidence(context):
     return passages
 
 
+def display_section(section):
+    # PDF page headers can end mid-phrase. They are useful for retrieval,
+    # but an unfinished label should not be printed as part of the answer.
+    return ' → '.join(part for part in section.split(' → ') if part.strip()
+                     and not re.search(r'\b(?:на|в|во|для|по|с|со|о|об|от|к|из|и|или)\s*$', part, re.I))
+
+
 def render_answer(passage):
-    answer = (passage.section + '\n\n' if passage.section else '') + passage.text
+    section = display_section(passage.section)
+    answer = (section + '\n\n' if section else '') + clean_answer_headings(passage.text)
     if re.search(r'(?:нажмите|кликните|клавиш[ау]|кнопк[ау])\s*[.→)]', answer, re.I):
         answer += '\n\nВ текстовой выгрузке пропущены обозначения некоторых кнопок; они доступны в исходной инструкции.'
     return answer
 
 
-def split_evidence_blocks(passages):
+def clean_answer_headings(text):
+    # Only remove unfinished Markdown headings, never instruction sentences.
+    return re.sub(r'(?m)^#{1,6}[ \t]+([^\n]+)$',
+                  lambda match: match[0] if display_section(match[1]) else '', text).strip()
+
+
+def split_evidence_blocks(passages, preserve_procedures=False):
     blocks = []
     seen = set()
     for passage in passages:
+        if preserve_procedures and _is_short_procedure(passage.text):
+            blocks.append(passage)
+            continue
+        passage_keys = set()
         parent = passage.section.split(' → ') if passage.section else []
         for scope, text, _ in _units(passage.text):
             child = scope.split(' → ') if scope else []
@@ -152,8 +182,38 @@ def split_evidence_blocks(passages):
                 identity = (passage.title, section, item)
                 if identity not in seen:
                     blocks.append(EvidencePassage(passage.title, section, item))
-                    seen.add(identity)
-    return blocks
+                    passage_keys.add(identity)
+        seen.update(passage_keys)
+    return _keep_numbered_steps_together(blocks)
+
+
+def _is_short_procedure(text):
+    if len(text) > 1800 or re.search(r'(?m)^#{1,6} ', text):
+        return False
+    actions = re.findall(
+        r'(?im)^[ \t]*(?:\d+[.)]?\s+)?(?:[А-Яа-яё]+(?:йте|ите|ть))\b', text,
+    )
+    return len(actions) >= 2
+
+
+def _keep_numbered_steps_together(blocks):
+    """A sequence of procedure steps is one selectable evidence block."""
+    result = []
+    step = re.compile(r'^\d+(?:[.)]\s|\s+(?=[А-ЯA-Z]))')
+    action = re.compile(r'^\d+[.)]?\s+[А-Яа-яё]+(?:йте|ите|ть)\b')
+    error_entry = re.compile(r'^\d+[.)]\s*[«"“]')
+    for block in blocks:
+        if (result and step.match(block.text) and step.match(result[-1].text)
+                and action.match(result[-1].text)
+                and not error_entry.match(block.text)
+                and not error_entry.match(result[-1].text)
+                and (block.title, block.section) == (result[-1].title, result[-1].section)):
+            previous = result[-1]
+            result[-1] = EvidencePassage(previous.title, previous.section,
+                                         previous.text + '\n\n' + block.text)
+        else:
+            result.append(block)
+    return result
 
 
 def render_evidence_blocks(passages):
@@ -164,14 +224,29 @@ def render_evidence_blocks(passages):
             continue
         seen.add(identity)
         scope = (passage.title, passage.section)
-        if scope != previous and passage.section:
-            parts.append(passage.section)
-        parts.append(passage.text)
+        section = display_section(passage.section)
+        if scope != previous and section:
+            parts.append(section)
+        parts.append(clean_answer_headings(passage.text))
         previous = scope
     answer = '\n\n'.join(parts)
     if re.search(r'(?:нажмите|кликните|клавиш[ау]|кнопк[ау])\s*[.→)]', answer, re.I):
         answer += '\n\nВ текстовой выгрузке пропущены обозначения некоторых кнопок; они доступны в исходной инструкции.'
     return answer
+
+
+def include_referenced_footnotes(selected, candidates):
+    """Keep numbered qualifications referenced by the selected source text."""
+    result = list(selected)
+    for candidate in candidates:
+        match = re.match(r'^(\d+)\s*[–—-]\s+\S', candidate.text.strip())
+        if not match or candidate in result:
+            continue
+        reference = re.compile(r'[\w)]' + re.escape(match[1]) + r'(?!\d)')
+        if any(block.title == candidate.title and reference.search(block.text)
+               for block in selected):
+            result.append(candidate)
+    return result
 
 
 def select_requested_groups(blocks, question):

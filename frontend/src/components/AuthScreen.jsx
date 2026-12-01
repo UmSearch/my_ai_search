@@ -8,6 +8,7 @@ export const ROLE_LABELS = {
 };
 
 export function authErrorMessage(error) {
+  if (error.code === "SESSION_REVOKED") return "Доступ к аккаунту закрыт. Обратитесь к администратору.";
   if (error.status === 401 || error.code === "USER_NOT_FOUND") return "Неверный email или пароль.";
   if (error.status === 409) return "Этот email уже зарегистрирован. Попробуйте войти.";
   if (error.status === 403) return "Вход с этого адреса сайта не разрешён. Обратитесь к администратору.";
@@ -78,19 +79,19 @@ export default function AuthScreen({ onAuthenticated, onGuest, notice = "" }) {
         <section className="auth-intro" aria-label="О сервисе">
           <a className="auth-brand" href="/" onClick={(event) => { event.preventDefault(); if (!busy) onGuest(); }}>
             <img src="/logo.png" alt="" />
-            <span>Умный поиск<small>База знаний SetRetail10</small></span>
+            <span>Умный поиск<small>База знаний по кассам</small></span>
           </a>
           <div className="auth-intro__body">
             <span className="auth-eyebrow">ЗНАНИЯ РЯДОМ</span>
             <h1>Меньше поисков.<br />Больше ясности.</h1>
-            <p>Задайте вопрос о SetRetail10 — найдите ответ и проверьте его по источнику.</p>
+            <p>Задайте вопрос о Вики Принт, Пирит или АТОЛ — найдите ответ и проверьте его по источнику.</p>
             <div className="auth-example">
               <span>Например</span>
               <p>Как выполнить возврат по номеру чека?</p>
               <div><span aria-hidden="true">✦</span> Ответы с опорой на документацию</div>
             </div>
           </div>
-          <a className="auth-knowledge" href="https://crystals.atlassian.net/wiki/spaces/SR10SUPPORT/overview" target="_blank" rel="noreferrer">Открыть базу знаний ↗</a>
+          <a className="auth-knowledge" href="https://help.dreamkas.ru/kb/viki-printy/" target="_blank" rel="noreferrer">Инструкции Вики Принт ↗</a>
         </section>
 
         <section className="auth-card" aria-labelledby="auth-title">
@@ -117,7 +118,7 @@ export default function AuthScreen({ onAuthenticated, onGuest, notice = "" }) {
                 <input id="auth-confirm" name="password-confirmation" type={visible ? "text" : "password"} autoComplete="new-password" required maxLength={72} value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
                 <label htmlFor="auth-role">Ваша роль</label>
                 <select id="auth-role" name="role" value={role} onChange={(e) => setRole(e.target.value)}>
-                  {Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  <option value="kassir">Кассир</option>
                 </select>
               </>}
               {error && <p className="auth-error" role="alert">{error}</p>}

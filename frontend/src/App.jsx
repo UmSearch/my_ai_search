@@ -1,3 +1,4 @@
+import { knowledgeSpace } from "./knowledge";
 import {
   useEffect,
   useMemo,
@@ -16,6 +17,7 @@ import {
 } from "./api/client";
 
 import "./styles.css";
+import SupportWorkspace from "./components/SupportWorkspace";
 
 function loadJson(key, fallback) {
   try {
@@ -66,6 +68,8 @@ function mergeMessagesWithMeta(
 
       return {
         ...message,
+        choices: message.response_meta?.choices || messageMeta?.choices || [],
+        phase: message.response_meta?.phase || messageMeta?.phase || null,
 
 
         status:
@@ -85,8 +89,9 @@ function mergeMessagesWithMeta(
 }
 
 
-export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }) {
-  const scope = user ? `:user-${user.id}` : "";
+export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logoutError }) {
+  const [supportOpen, setSupportOpen] = useState(false);
+  const scope = `:${knowledgeSpace}${user ? `:user-${user.id}` : ""}`;
   const CONVERSATIONS_STORAGE_KEY = `ai-search-conversations-v4${scope}`;
   const ACTIVE_CONVERSATION_STORAGE_KEY = `ai-search-active-conversation-v4${scope}`;
   const META_STORAGE_KEY = `ai-search-message-meta-v4${scope}`;
@@ -125,6 +130,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
   const [loadingByConversation, setLoadingByConversation] = useState({});
   const pendingRef = useRef(new Set());
   const historyVersions = useRef({});
+  const outgoingRequests = useRef({});
   const creatingRef = useRef(false);
   const activeConversationRef = useRef(activeConversationId);
   const messageMetaRef = useRef(messageMetaStore);
@@ -461,7 +467,8 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
 
 
   async function handleSendMessage(
-    text
+    text,
+    choiceId = null
   ) {
     const question =
       text.trim();
@@ -522,12 +529,20 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
 
     setSendingByConversation((current) => ({ ...current, [conversationId]: true }));
 
+    const previousRequest = outgoingRequests.current[conversationId];
+    const outgoing = previousRequest?.question === question
+      ? previousRequest
+      : { question, choiceId, id: crypto.randomUUID() };
+    outgoingRequests.current[conversationId] = outgoing;
+
 
     try {
       const data =
         await sendMessageRequest(
           conversationId,
-          question
+          question,
+          outgoing.choiceId,
+          outgoing.id
         );
 
 
@@ -535,9 +550,12 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
         data.answer ||
         data.message ||
         "Ответ не получен.";
+      delete outgoingRequests.current[conversationId];
 
 
       const assistantMessage = {
+        choices: data.choices || [],
+        phase: data.phase || null,
         id:
           data.message_id,
 
@@ -578,6 +596,8 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
         conversationId,
         data.message_id,
         {
+          choices: data.choices || [],
+          phase: data.phase || null,
           status:
             data.status || null,
 
@@ -605,6 +625,12 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
       }
 
     } catch (error) {
+      if (error.status === 409) {
+        delete outgoingRequests.current[conversationId];
+        const history = await getMessageHistory(conversationId);
+        setMessages(mergeMessagesWithMeta(history, messageMetaRef.current[conversationId] || {}));
+        return;
+      }
       console.error(
         "Ошибка отправки сообщения:",
         error
@@ -657,8 +683,11 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
 
   return (
     <div className="app-shell">
+      {!isMobile && <button className="support-launch" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>}
+      {supportOpen && user && <SupportWorkspace user={user} onClose={() => setSupportOpen(false)} />}
 
       <Sidebar
+        onAdmin={() => { setMobilePanel(null); onAdmin?.(); }}
         user={user}
         onLogin={onLogin}
         onLogout={onLogout}
@@ -717,6 +746,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
           <header className="mobile-toolbar">
             <button type="button" aria-label="Открыть историю диалогов" aria-controls="history-panel" aria-expanded={mobilePanel === "history"} onClick={() => setMobilePanel("history")}>☰</button>
             <strong>Умный поиск</strong>
+            <button type="button" className="mobile-details-button" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>
             <button type="button" className="mobile-details-button" aria-controls="details-panel" aria-expanded={mobilePanel === "details"} onClick={() => setMobilePanel("details")}>Источники</button>
           </header>
 

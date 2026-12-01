@@ -216,6 +216,17 @@ class DocumentChunkRepository(BaseRepository):
                 term
             )
 
+            if re.fullmatch(r"[а-яё]{3,}", term):
+                term_query = func.plainto_tsquery("russian", term)
+                title_match = or_(
+                    title_match,
+                    func.to_tsvector("russian", title_text).op("@@")(term_query),
+                )
+                content_match = or_(
+                    content_match,
+                    func.to_tsvector("russian", content_text).op("@@")(term_query),
+                )
+
             conditions.extend([
                 title_match,
                 content_match,
@@ -484,3 +495,7 @@ class DocumentChunkRepository(BaseRepository):
         )
 
         await self.session.execute(query)
+
+
+    async def deactivate_document(self, document_id):
+        await self._execute(update(self.model).where(self.model.document_id == document_id).values(is_active=False))
