@@ -3,15 +3,28 @@ import App from "../App";
 import AdminPanel from "./admin/AdminPanel";
 import AuthScreen, { authErrorMessage } from "./AuthScreen";
 import { getCurrentUser, logoutUser } from "../api/client";
+import { DEMO_MODE, DEMO_USER } from "../demo/config";
+import DemoTour from "../demo/DemoTour";
 
 export default function SessionApp() {
-  const [user, setUser] = useState(null);
-  const [view, setView] = useState("loading");
+  const [user, setUser] = useState(DEMO_MODE ? DEMO_USER : null);
+  const [view, setView] = useState(DEMO_MODE ? "chat" : "loading");
   const [notice, setNotice] = useState("");
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const [demoSection, setDemoSection] = useState("documents");
+  useEffect(() => {
+    if (!DEMO_MODE) return;
+    const navigate = ({ detail }) => {
+      setView(detail.scene === "admin" ? "admin" : "chat");
+      if (detail.section) setDemoSection(detail.section);
+    };
+    window.addEventListener("demo:navigate", navigate);
+    return () => window.removeEventListener("demo:navigate", navigate);
+  }, []);
 
   useEffect(() => {
+    if (DEMO_MODE) return;
     let active = true;
     getCurrentUser().then((current) => {
       if (!active) return;
@@ -37,6 +50,7 @@ export default function SessionApp() {
   }, []);
 
   async function logout() {
+    if (DEMO_MODE) { setView("chat"); return; }
     if (logoutBusy) return;
     setLogoutBusy(true);
     setLogoutError("");
@@ -67,7 +81,8 @@ export default function SessionApp() {
   />;
 
   return <>
-    {view === "admin" && user?.role === "admin" && <AdminPanel user={user} onBack={() => setView("chat")} onLogout={logout} logoutBusy={logoutBusy} logoutError={logoutError} />}
+    {DEMO_MODE && <DemoTour onHome={() => setView("chat")} />}
+    {view === "admin" && user?.role === "admin" && <AdminPanel demoSection={demoSection} user={user} onBack={() => setView("chat")} onLogout={logout} logoutBusy={logoutBusy} logoutError={logoutError} />}
     <div style={{ height: "100%", display: view === "admin" ? "none" : "block" }}>
     <App
     onAdmin={() => setView("admin")}
@@ -81,3 +96,5 @@ export default function SessionApp() {
     </div>
   </>;
 }
+
+

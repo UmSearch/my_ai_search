@@ -1,0 +1,36 @@
+.is-demo #root { height: calc(100dvh - var(--demo-bar-height, 42px)); margin-top: var(--demo-bar-height, 42px); }
+.is-demo .support-backdrop, .is-demo .ad-overlay { top: var(--demo-bar-height, 42px); }
+.is-demo .ad-dialog { height: calc(100dvh - var(--demo-bar-height, 42px)); }
+.is-demo .ad-shell { height: calc(100dvh - var(--demo-bar-height, 42px)); min-height: calc(100dvh - var(--demo-bar-height, 42px)); }
+.is-demo .app-shell { height: calc(var(--mobile-height, 100dvh) - var(--demo-bar-height, 42px)); top: var(--demo-bar-height, 42px); }
+.demo-chrome { font: 13px/1.45 system-ui, sans-serif; color: #173a32; }
+.demo-bar { position: fixed; inset: 0 0 auto; min-height: 42px; z-index: 10000; display: flex; align-items: center; gap: 12px; padding: 5px 12px; background: #e6f4ee; border-bottom: 1px solid #8abea9; box-sizing: border-box; }
+.demo-bar strong { letter-spacing: 1px; color: #086c57; }
+.demo-bar span { flex: 1; }
+.demo-chrome button { font: inherit; border: 1px solid #b5cfc4; border-radius: 7px; background: white; color: #174e3e; padding: 6px 9px; cursor: pointer; }
+.demo-chrome button:hover { background: #e4f2eb; }
+.demo-chrome button:focus-visible { outline: 3px solid #d99015; outline-offset: 2px; }
+.demo-highlight { position: fixed; pointer-events: none; z-index: 9998; border: 3px solid #db9b20; border-radius: 9px; box-shadow: 0 0 0 3px #fff9; box-sizing: border-box; }
+.demo-coach { position: fixed; z-index: 9999; top: calc(var(--demo-bar-height, 42px) + 12px); width: min(310px, calc(100vw - 24px)); padding: 15px; border: 1px solid #8abea9; border-radius: 14px; background: #fffef6; box-shadow: 0 8px 36px #123c3033; box-sizing: border-box; max-height: calc(100dvh - var(--demo-bar-height, 42px) - 24px); overflow: auto; }
+.demo-coach--right { right: 12px; }
+.demo-coach--left { left: 12px; }
+.demo-coach h2 { font-size: 17px; line-height: 1.3; margin: 10px 0; }
+.demo-coach p { margin: 10px 0; }
+.demo-coach-tools { display: flex; align-items: center; gap: 5px; }
+.demo-coach-tools small { flex: 1; }
+.demo-coach-tools button { padding: 1px 7px; }
+.demo-coach progress { width: 100%; height: 6px; accent-color: #087c62; }
+.demo-coach-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.demo-chrome .demo-primary { background: #087c62; color: white; }
+.demo-hint { color: #72521d; font-size: 12px; }
+@media (max-width: 700px) {
+  .demo-bar { gap: 5px; flex-wrap: wrap; font-size: 11px; }
+  .demo-bar span { display: none; }
+  .demo-bar button { padding: 4px; }
+  .demo-coach { max-height: 38dvh; font-size: 12px; }
+  .demo-coach h2 { font-size: 15px; }
+  .demo-coach.is-compact { width: 230px; }
+  .demo-coach--bottom { top: auto; bottom: 12px; }
+  .is-demo .app-shell { height: calc(var(--mobile-height, 100dvh) - var(--demo-bar-height, 42px)); top: var(--demo-bar-height, 42px); }
+}
+

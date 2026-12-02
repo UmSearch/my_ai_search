@@ -18,11 +18,13 @@ import {
 
 import "./styles.css";
 import SupportWorkspace from "./components/SupportWorkspace";
+import { DEMO_MODE } from "./demo/config";
+const historyStorage = DEMO_MODE ? sessionStorage : localStorage;
 
 function loadJson(key, fallback) {
   try {
     const raw =
-      localStorage.getItem(key);
+      historyStorage.getItem(key);
 
     return raw
       ? JSON.parse(raw)
@@ -153,6 +155,16 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
   const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 900px)").matches);
   const [mobilePanel, setMobilePanel] = useState(null);
   const mobilePanelOpen = isMobile && mobilePanel !== null;
+  useEffect(() => {
+    if (!DEMO_MODE) return;
+    const navigate = ({ detail }) => {
+      setSupportOpen(["support", "tickets"].includes(detail.scene));
+      setMobilePanel(isMobile && detail.panel === "history" ? "history" : null);
+      setAboutOpen(detail.scene === "about");
+    };
+    window.addEventListener("demo:navigate", navigate);
+    return () => window.removeEventListener("demo:navigate", navigate);
+  }, [isMobile]);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 900px)");
@@ -243,7 +255,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
 
   useEffect(() => {
-    localStorage.setItem(
+    historyStorage.setItem(
       CONVERSATIONS_STORAGE_KEY,
       JSON.stringify(
         conversations
@@ -253,7 +265,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
 
   useEffect(() => {
-    localStorage.setItem(
+    historyStorage.setItem(
       META_STORAGE_KEY,
       JSON.stringify(
         messageMetaStore
@@ -263,7 +275,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
 
   useEffect(() => {
-    localStorage.setItem(
+    historyStorage.setItem(
       ACTIVE_CONVERSATION_STORAGE_KEY,
       JSON.stringify(
         activeConversationId
@@ -683,7 +695,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
   return (
     <div className="app-shell">
-      {!isMobile && <button className="support-launch" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>}
+      {!isMobile && <button data-tour="support-open" className="support-launch" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>}
       {supportOpen && user && <SupportWorkspace user={user} onClose={() => setSupportOpen(false)} />}
 
       <Sidebar
@@ -746,7 +758,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
           <header className="mobile-toolbar">
             <button type="button" aria-label="Открыть историю диалогов" aria-controls="history-panel" aria-expanded={mobilePanel === "history"} onClick={() => setMobilePanel("history")}>☰</button>
             <strong>Умный поиск</strong>
-            <button type="button" className="mobile-details-button" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>
+            <button type="button" data-tour="support-open" className="mobile-details-button" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>
             <button type="button" className="mobile-details-button" aria-controls="details-panel" aria-expanded={mobilePanel === "details"} onClick={() => setMobilePanel("details")}>Источники</button>
           </header>
 
@@ -937,3 +949,5 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
     </div>
   );
 }
+
+

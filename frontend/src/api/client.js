@@ -1,3 +1,5 @@
+import { DEMO_MODE } from "../demo/config";
+
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "/api/v1"
 ).replace(/\/$/, "")
@@ -73,6 +75,10 @@ function getUserMessage(status, code, fallback) {
 
 
 export async function request(path, options = {}) {
+  if (DEMO_MODE) {
+    const { demoRequest } = await import("../demo/store");
+    return demoRequest(path, options);
+  }
   let response
 
   try {
@@ -214,3 +220,5 @@ export function adminRequest(path, { method = "GET", data, signal } = {}) {
     ...(data === undefined ? {} : { body: JSON.stringify(data) }),
   });
 }
+
+

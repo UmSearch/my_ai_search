@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { adminRequest } from "../../api/client";
 import { ROLE_LABELS } from "../AuthScreen";
 import { DELIVERY, WORK, SECTIONS, dateLabel, errorLabel, SafeLink, Badge } from "./AdminPanel";
+import { DEMO_MODE } from "../../demo/config";
 
 const blank = { title: "", content: "", source_url: "", url: "", role: "kassir", assigned_to: "", resolution: "", work_status: "new" };
 export default function AdminEditor({ section, editor, user, onBusy, onClose, onSaved }) {
@@ -24,9 +25,10 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
   useEffect(() => {
     const previous = document.activeElement; dialog.current.focus();
     const keydown = (event) => {
+      if (DEMO_MODE && event.target.closest(".demo-chrome")) return;
       if (event.key === "Escape") { event.preventDefault(); closeRef.current(); }
       if (event.key !== "Tab") return;
-      const fields = [...dialog.current.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]')].filter((node) => node.getClientRects().length);
+      const fields = [...dialog.current.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]'), ...(DEMO_MODE ? document.querySelectorAll('.demo-chrome button') : [])].filter((node) => node.getClientRects().length);
       const first = fields[0], last = fields[fields.length - 1];
       if (!first) { event.preventDefault(); return; }
       if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) { event.preventDefault(); last.focus(); }
@@ -79,7 +81,7 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
   const archived = section === "documents" && record?.is_archived;
   const canSave = !viewing && !archived && !(self && section === "users") && (!editing || !!dirty);
   const titles = { archive: "Убрать документ из поиска?", restore: "Вернуть документ в поиск?", refresh: "Заменить текст версией из источника?", reindex: "Перестроить индекс?", block: "Заблокировать доступ?", unblock: "Открыть доступ?" };
-  return <div className="ad-overlay"><section className="ad-dialog" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="ad-editor-title">
+  return <div className="ad-overlay"><section className="ad-dialog" ref={dialog} tabIndex={-1} role="dialog" aria-modal={DEMO_MODE ? undefined : true} aria-labelledby="ad-editor-title">
     <header className="ad-dialog-header"><h2 id="ad-editor-title">{importing ? "Добавить по ссылке" : section === "users" ? record?.email : SECTIONS[section].singular}</h2><button className="ad-close" disabled={busy} onClick={close} aria-label="Закрыть">×</button></header>
     <div className="ad-dialog-body">
       {error && <div className="ad-error" role="alert">{error}{editing && !original && !loading && <button className="ad-button" onClick={() => setRetry((v) => v + 1)}>Повторить</button>}</div>}
@@ -125,3 +127,5 @@ function Messages({ conversationId }) {
   }, [conversationId, offset, retry]);
   return <section className="ad-messages">{error ? <div className="ad-error" role="alert">{error}<button className="ad-button" onClick={() => setRetry((v) => v + 1)}>Повторить</button></div> : !page ? <p role="status">Загрузка сообщений…</p> : !page.items.length ? <p>Сообщений пока нет.</p> : <>{page.items.map((message) => <article key={message.id} className={`ad-message ad-message--${message.role}`}><header><strong>{message.role === "user" ? "Пользователь" : "Помощник"}</strong><time>{dateLabel(message.created_at)}</time></header><p>{message.content}</p>{message.response_meta?.sources?.map((source, i) => <div className="ad-message-source" key={i}><span>{source.title}</span> <SafeLink url={source.url} /></div>)}</article>)}<div className="ad-action-line"><button className="ad-button" disabled={offset === 0} onClick={() => setOffset((n) => Math.max(0, n - 20))}>← Раньше</button><button className="ad-button" disabled={offset + 20 >= page.total} onClick={() => setOffset((n) => n + 20)}>Позже →</button></div></>}</section>;
 }
+
+

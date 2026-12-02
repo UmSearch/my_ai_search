@@ -5,16 +5,17 @@ import { createPortal } from "react-dom";
 import { request } from "../api/client";
 import { pendingForSession, outgoingMessage } from "./supportPending";
 import "./SupportWorkspace.css";
+import { DEMO_MODE } from "../demo/config";
 
 const STATUS = { open: "Новая", in_progress: "В работе", resolved: "Решена" };
 const LABELS = { paper_facts: "Условия работы с бумагой", diagnostic_facts: "Уточнённые данные", problem_changes: "Изменения проблемы", performed_checks: "Выполненные проверки", receipt_facts: "Факты о кассе", completed_procedures: "Пройденные процедуры", problem: "Проблема", environment: "Окружение", impact: "Влияние", attempts: "Проверки", check_result: "Результат проверки", hypotheses: "Гипотезы — не подтверждены", unknowns: "Нужно уточнить", additional_context: "Дополнение", observations: "Ответы на вопросы", fact_changes: "Уточнения фактов", resolution: "Результат" };
 
 function readStorage(key) {
-  try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+  try { return JSON.parse((DEMO_MODE ? sessionStorage : localStorage).getItem(key)); } catch { return null; }
 }
 
 function writeStorage(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  try { (DEMO_MODE ? sessionStorage : localStorage).setItem(key, JSON.stringify(value)); } catch {}
 }
 
 function Sources({ sources = [] }) {
@@ -25,7 +26,7 @@ export function ReplyText({ text }) {
   const sources = [];
   return <div className="support-reply">{text.split("\n").filter(line => line.trim()).map((line, index) => {
     const picture = line.match(/^!\[([^\]]*)\]\((\/api\/v1\/knowledge-assets\/[a-f0-9]{64}\.png)\)$/);
-    if (picture) return <a key={index} href={picture[2]} target="_blank" rel="noreferrer"><img className="support-manual-image" src={picture[2]} alt={picture[1]} loading="lazy" /></a>;
+    if (picture && !DEMO_MODE) return <a key={index} href={picture[2]} target="_blank" rel="noreferrer"><img className="support-manual-image" src={picture[2]} alt={picture[1]} loading="lazy" /></a>;
     const match = line.match(/^(.*?):\s*((?:https?:\/\/|\/api\/)[^\s]+)$/);
     if (match && isSourceUrl(match[2])) {
       sources.push({ title: match[1], url: match[2] });
@@ -99,7 +100,7 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
         if (active) { setTickets(data.slice(0, 20)); setHasNext(data.length > 20); }
         return;
       }
-      const saved = readStorage(storageKey) || localStorage.getItem(storageKey);
+      const saved = readStorage(storageKey) || (DEMO_MODE ? sessionStorage : localStorage).getItem(storageKey);
       let data;
       if (saved) {
         try { data = await request(`/support/sessions/${saved}`, { signal: controller.signal }); }
@@ -130,6 +131,7 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
   }, [embedded]);
 
   function trapFocus(event) {
+    if (DEMO_MODE && event.target.closest(".demo-chrome")) return;
     if (event.key === "Escape" && menuRef.current?.open) {
       menuRef.current.open = false;
       menuSummary.current.focus();
@@ -137,7 +139,7 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
     }
     if (event.key === "Escape" && !busy) { onClose(); return; }
     if (event.key !== "Tab") return;
-    const items = [...panelRef.current.querySelectorAll('button:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary, a[href]')].filter(item => item.getClientRects().length);
+    const items = [...panelRef.current.querySelectorAll('button:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary, a[href]'), ...(DEMO_MODE ? document.querySelectorAll('.demo-chrome button') : [])].filter(item => item.getClientRects().length);
     const first = items[0]; const last = items[items.length - 1];
     if (!first) { event.preventDefault(); return; }
     if (event.shiftKey && (document.activeElement === first || document.activeElement === panelRef.current)) { event.preventDefault(); last.focus(); }
@@ -204,7 +206,7 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
   const confirming = phase === "confirm";
   const choosingModel = phase === "collect" && messages.length === 1 && choices.length > 0;
   const title = diagnosing ? "Техподдержка" : view === "mine" ? "Мои заявки" : "Панель специалиста";
-  const panel = <section className={`support-panel${embedded ? " support-panel--embedded" : ""}`} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-labelledby="support-title" ref={panelRef} tabIndex={-1} onKeyDown={embedded ? undefined : trapFocus}>
+  const panel = <section className={`support-panel${embedded ? " support-panel--embedded" : ""}`} role={embedded ? "region" : "dialog"} aria-modal={embedded || DEMO_MODE ? undefined : true} aria-labelledby="support-title" ref={panelRef} tabIndex={-1} onKeyDown={embedded ? undefined : trapFocus}>
       <header className="support-header">
         <span className="assistant-avatar"><Icon name={diagnosing ? "chat" : "file"} size={18} /></span>
         <h2 id="support-title">{embedded ? "Заявки диагностики" : title}</h2>
@@ -274,3 +276,5 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
     </section>;
   return embedded ? panel : createPortal(<div className="support-backdrop">{panel}</div>, document.body);
 }
+
+

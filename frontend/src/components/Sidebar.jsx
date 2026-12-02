@@ -105,6 +105,7 @@ export default function Sidebar({
         type="button"
 
         className="sidebar-brand"
+          data-tour="about"
 
         onClick={
           onOpenAbout
@@ -145,6 +146,7 @@ export default function Sidebar({
           type="button"
 
           className="new-chat-button"
+          data-tour="new-chat"
 
           onClick={
             onNewConversation
@@ -224,7 +226,7 @@ export default function Sidebar({
 
       </div>
 
-      {user?.role === "admin" && <button className="admin-entry" type="button" onClick={onAdmin} title="Администрирование">⚙ <span>Администрирование</span></button>}
+      {user?.role === "admin" && <button data-tour="admin-open" className="admin-entry" type="button" onClick={onAdmin} title="Администрирование">⚙ <span>Администрирование</span></button>}
       <div className="sidebar-account">
         <div className="sidebar-account__identity">
           <span className="sidebar-account__avatar" aria-hidden="true">{user ? user.email.charAt(0).toUpperCase() : "○"}</span>
@@ -241,3 +243,5 @@ export default function Sidebar({
     </aside>
   );
 }
+
+

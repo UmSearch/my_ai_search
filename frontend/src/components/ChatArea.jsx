@@ -6,6 +6,7 @@ import {
 
 import { Icon } from "./Icons.jsx";
 import { ReplyText } from "./SupportWorkspace";
+import { DEMO_MODE } from "../demo/config";
 
 
 function AssistantIcon() {
@@ -98,7 +99,7 @@ function MessageSources({ sources }) {
   }
 
   return (
-    <div className="message-sources">
+    <div className="message-sources" data-tour="sources">
       <div className="message-sources__label">
         Источники
       </div>
@@ -300,7 +301,7 @@ export default function ChatArea({
     <div className="chat-area">
       <aside className="knowledge-banner" aria-label="База знаний">
         <strong>Спросите о Вики Принт, Пирит или АТОЛ</strong>
-        <a href="https://help.dreamkas.ru/kb/viki-printy/" target="_blank" rel="noopener noreferrer">Инструкции Вики Принт ↗</a>
+        <a href={DEMO_MODE ? "/demo-guide.html" : "https://help.dreamkas.ru/kb/viki-printy/"} target="_blank" rel="noopener noreferrer">Инструкции Вики Принт ↗</a>
       </aside>
 
       <div
@@ -520,6 +521,7 @@ export default function ChatArea({
 
         <form
           className="composer"
+          data-tour="question"
           onSubmit={submit}
         >
 
@@ -536,6 +538,7 @@ export default function ChatArea({
             placeholder="Спросите что-нибудь…"
 
             className="composer-input"
+            aria-label="Вопрос по базе знаний"
           />
 
 
@@ -559,3 +562,5 @@ export default function ChatArea({
     </div>
   );
 }
+
+

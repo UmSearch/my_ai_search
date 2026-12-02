@@ -31,8 +31,9 @@ export function SafeLink({ url }) {
   return <a href={url} target="_blank" rel="noopener noreferrer">Источник ↗</a>;
 }
 
-export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutError }) {
+export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutError, demoSection }) {
   const [section, setSection] = useState("documents");
+  useEffect(() => { if (demoSection) setSection(demoSection); }, [demoSection]);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!busy) return;
@@ -43,7 +44,7 @@ export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutE
   return <div className="ad-shell">
     <aside className="ad-sidebar">
       <div className="ad-brand"><img src="/logo.png" alt="" /><div><strong>Умный поиск</strong><span>Управление</span></div></div>
-      <nav aria-label="Разделы">{Object.entries(SECTIONS).map(([key, item]) => <button key={key} disabled={busy} aria-current={section === key ? "page" : undefined} className={section === key ? "is-active" : ""} onClick={() => setSection(key)}><Icon name={item.icon} /><span>{item.title}</span></button>)}</nav>
+      <nav aria-label="Разделы">{Object.entries(SECTIONS).map(([key, item]) => <button data-tour={`admin-${key}`} key={key} disabled={busy} aria-current={section === key ? "page" : undefined} className={section === key ? "is-active" : ""} onClick={() => setSection(key)}><Icon name={item.icon} /><span>{item.title}</span></button>)}</nav>
       <div className="ad-sidebar-bottom"><div className="ad-profile"><span className="ad-avatar">{user.email[0].toUpperCase()}</span><div><strong title={user.email}>{user.email}</strong><small>Администратор</small></div></div><button className="ad-back" disabled={busy} onClick={onBack}>← К поиску</button><button className="ad-logout" disabled={busy || logoutBusy} onClick={onLogout}>{logoutBusy ? "Выходим…" : "Выйти"}</button>{logoutError && <p role="alert">{logoutError}</p>}</div>
     </aside>
     <main className="ad-main">{section === "escalations" ? <Appeals user={user} onBusy={setBusy} busy={busy} /> : <Resource key={section} section={section} user={user} onBusy={setBusy} />}</main>
@@ -89,7 +90,7 @@ function Resource({ section, user, onBusy, compact = false }) {
   const refresh = () => setRevision((v) => v + 1);
   const open = (row) => setEditor({ mode: ["conversations", "unanswered"].includes(section) ? "view" : "edit", row });
   return <section className={compact ? "ad-resource-inline" : "ad-content"}>
-    <div className="ad-heading"><div><h1>{compact ? "Обращения из поиска" : info.title}{!loading && !error && <span className="ad-heading-count">{page.total}</span>}</h1>{section === "unanswered" && <p>Вопросы, для которых не нашлось ответа в базе знаний.</p>}</div>{section === "documents" && <div className="ad-heading-actions"><button className="ad-button" onClick={() => setEditor({ mode: "create" })}>Написать документ</button><button className="ad-button ad-primary" onClick={() => setEditor({ mode: "import" })}>Добавить по ссылке</button></div>}</div>
+    <div className="ad-heading"><div><h1>{compact ? "Обращения из поиска" : info.title}{!loading && !error && <span className="ad-heading-count">{page.total}</span>}</h1>{section === "unanswered" && <p>Вопросы, для которых не нашлось ответа в базе знаний.</p>}</div>{section === "documents" && <div className="ad-heading-actions"><button className="ad-button" data-tour="document-create" onClick={() => setEditor({ mode: "create" })}>Написать документ</button><button className="ad-button ad-primary" data-tour="document-import" onClick={() => setEditor({ mode: "import" })}>Добавить по ссылке</button></div>}</div>
     {notice && <div className="ad-notice" role="status">✓ {notice}<button aria-label="Закрыть уведомление" onClick={() => setNotice("")}>×</button></div>}
     <div className="ad-card"><div className="ad-tools">{filters && <select aria-label="Показать" value={filter} onChange={(e) => { setFilter(e.target.value); setOffset(0); }}>{Object.entries(filters).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}<button className="ad-button" disabled={loading} onClick={refresh}>↻ Обновить</button></div>
       {loading ? <div className="ad-empty" role="status"><span className="ad-spinner" />Загрузка…</div> : error ? <div className="ad-empty"><p role="alert">{error}</p><button className="ad-button" onClick={refresh}>Повторить</button></div> : !page.items.length ? <div className="ad-empty"><Icon name={info.icon} size={36} /><h3>{section === "escalations" ? "Таких обращений пока нет" : section === "unanswered" ? "Вопросов без ответа пока нет" : "Здесь пока пусто"}</h3></div> : <div className="ad-table-scroll"><table className="ad-table"><thead><tr><th>{section === "users" ? "Пользователь" : ["unanswered", "escalations"].includes(section) ? "Вопрос" : "Название"}</th><th>{section === "users" ? "Роль" : section === "escalations" ? "Статус" : section === "documents" ? "Источник" : "Дата"}</th>{section === "users" && <th>Доступ</th>}<th><span className="ad-sr">Открыть</span></th></tr></thead><tbody>{page.items.map((row) => <tr key={row.id}><td><button className="ad-record" onClick={() => open(row)}><span className="ad-record-icon"><Icon name={info.icon} /></span><span><strong>{row.title || row.email || row.question}</strong>{section === "users" && row.id === user.id && <small>Это вы</small>}{section === "escalations" && <small>{dateLabel(row.created_at)}</small>}</span></button></td><td>{section === "users" ? ROLE_LABELS[row.role] || row.role : section === "escalations" ? <Badge value={row.work_status}>{WORK[row.work_status]}</Badge> : section === "documents" ? <SafeLink url={row.source_url} /> : <span className="ad-date">{dateLabel(row.created_at)}</span>}</td>{section === "users" && <td><Badge value={row.is_active ? "sent" : "failed"}>{row.is_active ? "Открыт" : "Заблокирован"}</Badge></td>}<td><button className="ad-row-open" aria-label="Открыть запись" onClick={() => open(row)}>↗</button></td></tr>)}</tbody></table></div>}
@@ -98,3 +99,5 @@ function Resource({ section, user, onBusy, compact = false }) {
     {editor && <AdminEditor section={section} editor={editor} user={user} onBusy={onBusy} onClose={() => setEditor(null)} onSaved={(message) => { setEditor(null); setNotice(message); refresh(); }} />}
   </section>;
 }
+
+

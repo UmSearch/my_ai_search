@@ -6,6 +6,11 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
+    "dev:demo": "vite --mode demo --host 127.0.0.1",
+    "build:demo": "vite build --mode demo",
+    "test:demo:unit": "node --test tests/demo-store.test.js",
+    "test:demo": "vite build --mode demo && playwright test --config playwright.demo.config.js",
+    "test:production": "vite build --outDir dist-production && playwright test --config playwright.production.config.js",
     "test:mobile": "playwright test tests/mobile-layout.spec.js",
     "preview": "vite preview --host 0.0.0.0"
   },
@@ -19,3 +24,5 @@
     "vite": "latest"
   }
 }
+
+

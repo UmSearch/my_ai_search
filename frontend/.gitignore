@@ -1,5 +1,11 @@
 node_modules/
 dist/
+dist-production/
+test-results/
+production-test-results/
+playwright-report/
 .env
 .env.local
 .DS_Store
+
+
