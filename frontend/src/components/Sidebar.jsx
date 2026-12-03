@@ -235,13 +235,12 @@ export default function Sidebar({
             <span>{user ? ROLE_LABELS[user.role] || "Пользователь" : "Без регистрации"}</span>
           </div>
         </div>
-        <button type="button" className="sidebar-account__action" disabled={logoutBusy} onClick={user ? onLogout : onLogin} title={user ? "Выйти из аккаунта" : "Войти в аккаунт"} aria-label={user ? "Выйти из аккаунта" : "Войти в аккаунт"}>
+        {(!user || onLogout) && <button type="button" className="sidebar-account__action" disabled={logoutBusy} onClick={user ? onLogout : onLogin} title={user ? "Выйти из аккаунта" : "Войти в аккаунт"} aria-label={user ? "Выйти из аккаунта" : "Войти в аккаунт"}>
           {logoutBusy ? "…" : user ? "Выйти" : "Войти"}
-        </button>
+        </button>}
         {logoutError && <p className="sidebar-account__error" role="alert">{logoutError}</p>}
       </div>
     </aside>
   );
 }
-
 

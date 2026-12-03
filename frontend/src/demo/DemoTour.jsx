@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { STEPS, stepMatches } from "./steps";
 import "./demo.css";
 
-const KEY = "ai-search-demo-tour-v1";
+const KEY = "ai-search-presentation-tour-v2";
 function readProgress() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(KEY));
@@ -42,7 +42,9 @@ export default function DemoTour({ onHome }) {
     if (!progress.active) { setRect(null); return; }
     const index = progress.index;
     const accept = event => {
-      if (current.current.index === index && current.current.active && stepMatches(step, event)) advance();
+      if (current.current.index === index && current.current.active && stepMatches(step, event)) {
+        setProgress(value => value.index === index ? { ...value, index: index + 1 } : value);
+      }
     };
     const request = event => accept(event.detail);
     // Capture navigation clicks before their handlers unmount the target.
@@ -60,8 +62,10 @@ export default function DemoTour({ onHome }) {
       setRect(box && box.width && box.height ? { left: box.left, top: box.top, width: box.width, height: box.height } : null);
     };
     const queueMeasure = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-    const observer = new MutationObserver(queueMeasure);
-    observer.observe(document.getElementById("root"), { childList: true, subtree: true, attributes: true });
+    const observer = new MutationObserver(records => {
+      if (records.some(record => !record.target.closest?.(".demo-chrome, .demo-highlight"))) queueMeasure();
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
     window.addEventListener("resize", queueMeasure);
     document.addEventListener("scroll", queueMeasure, true);
     measure();
@@ -79,23 +83,13 @@ export default function DemoTour({ onHome }) {
     setTimeout(() => document.querySelector(step.target)?.scrollIntoView({ block: "nearest" }), 100);
   }
   function restart() {
-    Object.keys(sessionStorage).filter(key => key.includes("presentation-demo-v1") && key.startsWith("support-")).forEach(key => sessionStorage.removeItem(key));
+    Object.keys(sessionStorage).filter(key => key.includes("presentation-live-v2") && key.startsWith("support-")).forEach(key => sessionStorage.removeItem(key));
     onHome();
     window.dispatchEvent(new CustomEvent("demo:navigate", { detail: { scene: "chat" } }));
     setCompact(false); setProgress({ index: 0, active: true });
   }
-  async function reset() {
-    if (!window.confirm("Сбросить только учебные данные и начать обучение заново?")) return;
-    const { createDemoStore } = await import("./store");
-    createDemoStore().reset();
-    // Remove only demo-owned UI state; production history is untouched.
-    Object.keys(localStorage).filter(key => key.includes("presentation-demo-v1")).forEach(key => localStorage.removeItem(key));
-    Object.keys(sessionStorage).filter(key => key.includes("presentation-demo-v1")).forEach(key => sessionStorage.removeItem(key));
-    sessionStorage.removeItem(KEY);
-    window.location.reload();
-  }
   return createPortal(<>
-    <div ref={barRef} className="demo-chrome demo-bar"><strong>ДЕМО</strong><span>Вымышленные данные · без сервера и уведомлений</span><button onClick={() => progress.active ? setProgress(value => ({ ...value, active: false })) : setProgress(value => ({ ...value, active: true }))}>{progress.active ? "Пропустить обучение" : "Продолжить обучение"}</button><button onClick={restart}>Повторить обучение</button><button onClick={reset}>Сбросить демоданные</button></div>
+    <div ref={barRef} className="demo-chrome demo-bar"><strong>ДЕМО</strong><span>Стенд с ИИ · Администратор</span><button onClick={() => progress.active ? setProgress(value => ({ ...value, active: false })) : setProgress(value => ({ ...value, active: true }))}>{progress.active ? "Пропустить обучение" : "Продолжить обучение"}</button><button onClick={restart}>Повторить обучение</button></div>
     {progress.active && <>
       {rect && <div aria-hidden="true" className="demo-highlight" style={{ left: rect.left - 4, top: rect.top - 4, width: rect.width + 8, height: rect.height + 8 }} />}
       <aside className={`demo-chrome demo-coach demo-coach--${side} demo-coach--${dock}${compact ? " is-compact" : ""}`} aria-label="Пошаговое обучение">
@@ -109,4 +103,3 @@ export default function DemoTour({ onHome }) {
     </>}
   </>, document.body);
 }
-

@@ -1,14 +1,94 @@
-# Standalone demo: do not combine with the production compose file.
+name: my_ai_search_presentation
+
 services:
-  demo:
+  credentials:
+    image: python:3.14-slim
+    volumes:
+      - ./deploy/presentation:/presentation:ro
+      - db_password:/secrets/db
+      - signing:/secrets/signing
+      - presenter:/secrets/presenter
+    command: [python, /presentation/credentials.py]
+    network_mode: none
+
+  presentation-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: presentation_knowledge
+      POSTGRES_USER: presentation
+      POSTGRES_PASSWORD_FILE: /secrets/db/password
+    volumes:
+      - db_password:/secrets/db:ro
+      - presentation_data:/var/lib/postgresql/data
+      - ./deploy/presentation/init.sql:/docker-entrypoint-initdb.d/01-presentation.sql:ro
+    depends_on:
+      credentials: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, pg_isready, -U, presentation, -d, presentation_knowledge]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  presentation-app:
+    build:
+      context: ./backend
+      dockerfile: dockerfile
+    init: true
+    gpus: all
+    environment:
+      MODE: prod
+      DB_HOST: presentation-db
+      DB_PORT: '5432'
+      DB_USER: presentation
+      DB_NAME: presentation_knowledge
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: '240'
+      AUTH_TRUSTED_ORIGINS: '["http://presentation.localhost:8085"]'
+      CORS_ORIGINS: '[]'
+      LOAD_SEARCH_MODELS: 'true'
+      ENABLE_DOCS: 'false'
+      HF_HOME: /cache/huggingface
+      PYTHONPATH: /backend
+      # Optional credentials belong to a presentation-only VK destination.
+      VK_TOKEN: ${PRESENTATION_VK_TOKEN:-}
+      VK_PEER_ID: ${PRESENTATION_VK_PEER_ID:-0}
+      VK_GROUP_ID: ${PRESENTATION_VK_GROUP_ID:-0}
+    volumes:
+      - db_password:/secrets/db:ro
+      - signing:/secrets/signing:ro
+      - presenter:/secrets/presenter:ro
+      - presentation_models:/cache/huggingface
+      - ./deploy/presentation:/presentation:ro
+      - ./backend/data/knowledge_assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf:/manuals/atol.pdf:ro
+      - type: volume
+        source: presentation_assets
+        target: /backend/data/knowledge_assets
+        volume: { nocopy: true }
+    depends_on:
+      presentation-db: { condition: service_healthy }
+    command: [python, /presentation/start.py]
+    healthcheck:
+      test: [CMD, python, -c, "import json, urllib.request; r=json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)); raise SystemExit(r['models'] != 'ready')"]
+      interval: 15s
+      timeout: 6s
+      start_period: 60m
+      retries: 12
+
+  presentation-web:
     build:
       context: ./frontend
       dockerfile: Dockerfile.demo
+    volumes:
+      - presenter:/secrets/presenter:ro
     ports:
       - "127.0.0.1:8085:80"
-    read_only: true
-    tmpfs:
-      - /var/cache/nginx
-      - /var/run
-      - /tmp
+    depends_on:
+      presentation-app: { condition: service_started }
 
+volumes:
+  db_password:
+  signing:
+  presenter:
+  presentation_data:
+  presentation_models:
+  presentation_assets:

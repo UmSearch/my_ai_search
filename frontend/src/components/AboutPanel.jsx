@@ -1,6 +1,5 @@
 import React from 'react'
 import { Icon } from './Icons.jsx'
-import { DEMO_MODE } from '../demo/config'
 
 export default function AboutPanel({ onBack }) {
   return (
@@ -19,9 +18,9 @@ export default function AboutPanel({ onBack }) {
         <article>
           <Icon name="file" size={24} />
           <h3>Источники</h3>
-          <p><a href={DEMO_MODE ? "/demo-guide.html" : "https://help.dreamkas.ru/kb/viki-printy/"} target="_blank" rel="noopener noreferrer">Вики Принт ↗</a></p>
-        <p><a href={DEMO_MODE ? "/demo-guide.html" : "/api/v1/knowledge-assets/pirit-2f-manual.pdf"} target="_blank" rel="noopener noreferrer">Руководство Пирит 2Ф ↗</a></p>
-          <p><a href={DEMO_MODE ? "/demo-guide.html" : "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf"} target="_blank" rel="noopener noreferrer">Руководство АТОЛ FPrint-22ПТК ↗</a></p>
+          <p><a href="https://help.dreamkas.ru/kb/viki-printy/" target="_blank" rel="noopener noreferrer">Вики Принт ↗</a></p>
+        <p><a href="/api/v1/knowledge-assets/pirit-2f-manual.pdf" target="_blank" rel="noopener noreferrer">Руководство Пирит 2Ф ↗</a></p>
+          <p><a href="/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf" target="_blank" rel="noopener noreferrer">Руководство АТОЛ FPrint-22ПТК ↗</a></p>
         </article>
         <article>
           <Icon name="sparkles" size={24} />
@@ -37,5 +36,4 @@ export default function AboutPanel({ onBack }) {
     </section>
   )
 }
-
 

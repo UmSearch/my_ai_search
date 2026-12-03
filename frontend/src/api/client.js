@@ -1,7 +1,7 @@
 import { DEMO_MODE } from "../demo/config";
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "/api/v1"
+  DEMO_MODE ? "/api/v1" : import.meta.env.VITE_API_BASE_URL || "/api/v1"
 ).replace(/\/$/, "")
 
 
@@ -75,10 +75,6 @@ function getUserMessage(status, code, fallback) {
 
 
 export async function request(path, options = {}) {
-  if (DEMO_MODE) {
-    const { demoRequest } = await import("../demo/store");
-    return demoRequest(path, options);
-  }
   let response
 
   try {
@@ -117,7 +113,7 @@ export async function request(path, options = {}) {
     const detail = payload?.message || payload?.detail
     const message = typeof detail === "string" ? detail : `HTTP ${response.status}`
 
-    if (response.status === 401 && !path.startsWith("/auth/")) {
+    if (response.status === 401 && !path.startsWith("/auth/") && path !== "/presentation/session") {
       window.dispatchEvent(new Event("auth:expired"))
     }
 
@@ -135,13 +131,14 @@ export async function request(path, options = {}) {
   }
 
 
-  if (response.status === 204) {
-    return null
-  }
-
-
   try {
-    return await response.json()
+    const result = response.status === 204 ? null : await response.json()
+    if (DEMO_MODE) {
+      window.dispatchEvent(new CustomEvent("demo:request", {
+        detail: { path, method: options.method || "GET", result },
+      }))
+    }
+    return result
   } catch (error) {
     throw new ApiError({
       message: "Invalid JSON response",
@@ -220,5 +217,4 @@ export function adminRequest(path, { method = "GET", data, signal } = {}) {
     ...(data === undefined ? {} : { body: JSON.stringify(data) }),
   });
 }
-
 

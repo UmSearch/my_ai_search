@@ -630,8 +630,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
 
       if (
-        data.status ===
-        "escalated" && activeConversationRef.current === conversationId
+        ["escalated", "not_found"].includes(data.status) && activeConversationRef.current === conversationId
       ) {
         setDetailsOpen(true);
       }
@@ -949,5 +948,4 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
     </div>
   );
 }
-
 

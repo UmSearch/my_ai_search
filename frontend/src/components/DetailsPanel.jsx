@@ -188,8 +188,7 @@ function collectEscalations(
       if (
         message.role !==
           "assistant" ||
-        message.status !==
-          "escalated"
+        !["escalated", "not_found"].includes(message.status)
       ) {
         return;
       }

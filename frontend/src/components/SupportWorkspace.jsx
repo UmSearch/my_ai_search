@@ -26,7 +26,7 @@ export function ReplyText({ text }) {
   const sources = [];
   return <div className="support-reply">{text.split("\n").filter(line => line.trim()).map((line, index) => {
     const picture = line.match(/^!\[([^\]]*)\]\((\/api\/v1\/knowledge-assets\/[a-f0-9]{64}\.png)\)$/);
-    if (picture && !DEMO_MODE) return <a key={index} href={picture[2]} target="_blank" rel="noreferrer"><img className="support-manual-image" src={picture[2]} alt={picture[1]} loading="lazy" /></a>;
+    if (picture) return <a key={index} href={picture[2]} target="_blank" rel="noreferrer"><img className="support-manual-image" src={picture[2]} alt={picture[1]} loading="lazy" /></a>;
     const match = line.match(/^(.*?):\s*((?:https?:\/\/|\/api\/)[^\s]+)$/);
     if (match && isSourceUrl(match[2])) {
       sources.push({ title: match[1], url: match[2] });
@@ -276,5 +276,4 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
     </section>;
   return embedded ? panel : createPortal(<div className="support-backdrop">{panel}</div>, document.body);
 }
-
 

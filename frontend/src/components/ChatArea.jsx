@@ -6,7 +6,6 @@ import {
 
 import { Icon } from "./Icons.jsx";
 import { ReplyText } from "./SupportWorkspace";
-import { DEMO_MODE } from "../demo/config";
 
 
 function AssistantIcon() {
@@ -301,7 +300,7 @@ export default function ChatArea({
     <div className="chat-area">
       <aside className="knowledge-banner" aria-label="База знаний">
         <strong>Спросите о Вики Принт, Пирит или АТОЛ</strong>
-        <a href={DEMO_MODE ? "/demo-guide.html" : "https://help.dreamkas.ru/kb/viki-printy/"} target="_blank" rel="noopener noreferrer">Инструкции Вики Принт ↗</a>
+        <a href="https://help.dreamkas.ru/kb/viki-printy/" target="_blank" rel="noopener noreferrer">Инструкции Вики Принт ↗</a>
       </aside>
 
       <div
@@ -357,7 +356,7 @@ export default function ChatArea({
                       ? "message-row--user"
                       : "message-row--assistant",
 
-                    message.status === "escalated"
+                    ["escalated", "not_found"].includes(message.status)
                       ? "message-row--escalated"
                       : "",
 
@@ -381,7 +380,7 @@ export default function ChatArea({
 
                         <div className="assistant-response__body">
 
-                          {message.status === "escalated" && (
+                          {["escalated", "not_found"].includes(message.status) && (
                             <div className="assistant-response__status">
                               Передано специалистам
                             </div>
@@ -562,5 +561,4 @@ export default function ChatArea({
     </div>
   );
 }
-
 

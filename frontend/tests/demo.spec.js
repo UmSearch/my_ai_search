@@ -1,162 +1,73 @@
 import { test, expect } from "@playwright/test";
 
-async function setup(page) {
-  const apiRequests = [], errors = [];
-  page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api")) apiRequests.push(request.url()); });
-  page.on("pageerror", error => errors.push(error.message));
-  await page.goto("/");
-  return { apiRequests, errors };
-}
-const coach = page => page.getByRole("complementary", { name: "Пошаговое обучение" });
-const step = async (page, title) => {
-  await expect(coach(page).getByRole("heading", { name: title, exact: true })).toBeVisible();
-};
-async function closeEditor(page) { await page.locator(".ad-dialog-footer").getByRole("button", { name: "Закрыть", exact: true }).click(); }
-async function confirm(page) { await page.getByRole("button", { name: "Подтвердить", exact: true }).click(); }
-
-test("complete action-driven tour, real screens, no API access", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  const { apiRequests, errors } = await setup(page);
-  await expect(page.locator(".demo-bar")).toContainText("ДЕМО");
-  await expect(page.locator(".auth-screen")).toHaveCount(0);
-  await coach(page).getByRole("button", { name: "Начать", exact: true }).click();
-  await page.locator('[data-tour="new-chat"]').click();
-  await step(page, "Задайте вопрос");
-  await page.getByRole("textbox", { name: "Вопрос по базе знаний" }).fill("Как заменить бумагу?");
-  await page.locator(".composer-send").click();
-  await step(page, "Проверьте источник");
-  const popupPromise = page.waitForEvent("popup");
-  await page.locator('[data-tour="sources"] a').first().click();
-  const popup = await popupPromise;
-  await expect(popup.getByRole("heading", { name: "Замена бумаги и проверка связи" })).toBeVisible(); await popup.close();
-  await step(page, "Проверьте отсутствие ответа");
-  await page.locator(".composer-input").fill("Нужен специалист"); await page.locator(".composer-send").click();
-  await step(page, "Откройте техподдержку");
-  await coach(page).getByRole("button", { name: "Переместить подсказку" }).click();
-  await page.getByRole("button", { name: "Техподдержка", exact: true }).click();
-  await step(page, "Выберите модель");
-  await page.getByRole("button", { name: "АТОЛ", exact: true }).click();
-  await step(page, "Опишите неисправность");
-  await page.getByRole("textbox", { name: "Ваш ответ", exact: true }).fill("Касса не печатает чек");
-  await page.locator(".support-send").click();
-  await step(page, "Передайте специалисту");
-  await page.locator(".support-choices").getByRole("button", { name: "Нужен специалист" }).click();
-  await step(page, "Создайте заявку");
-  await page.getByRole("button", { name: "Отправить без дополнения" }).click();
-  await step(page, "Найдите свою заявку");
-  await page.getByLabel("Ещё", { exact: true }).click();
-  await page.getByRole("button", { name: "Мои заявки", exact: true }).click();
-  await step(page, "Откройте карточку");
-  await page.locator(".support-ticket-card").first().click();
-  await step(page, "Вернитесь к поиску");
-  await page.locator('.support-header [aria-label="Закрыть"]').click();
-  await page.locator('[data-tour="admin-open"]').click();
-  await step(page, "Создайте документ");
-  await page.locator('[data-tour="document-create"]').click();
-  await page.getByRole("textbox", { name: "Название", exact: true }).fill("Учебная статья");
-  await page.getByRole("textbox", { name: "Ссылка на источник", exact: true }).fill("https://example.invalid/manual");
-  await page.getByRole("textbox", { name: "Текст", exact: true }).fill("Бумага: учебная инструкция");
-  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
-  await step(page, "Отредактируйте статью");
-  await page.getByRole("button", { name: "Учебная статья", exact: true }).click();
-  await page.getByRole("textbox", { name: "Текст", exact: true }).fill("Бумага: обновлённая учебная инструкция");
-  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
-  await step(page, "Попробуйте импорт");
-  await page.locator('[data-tour="document-import"]').click();
-  await page.getByRole("textbox", { name: "Ссылка на статью базы знаний" }).fill("https://example.invalid/guide");
-  await page.getByRole("button", { name: "Добавить", exact: true }).click();
-  await step(page, "Уберите статью в архив");
-  await page.getByRole("button", { name: "Демо: импорт по ссылке", exact: true }).click();
-  await page.getByRole("button", { name: "В архив", exact: true }).click(); await confirm(page);
-  await step(page, "Верните статью");
-  await page.getByLabel("Показать", { exact: true }).selectOption("archived");
-  await page.locator(".ad-record").first().click();
-  await page.getByRole("button", { name: "Вернуть в поиск", exact: true }).click(); await confirm(page);
-  await step(page, "Проверьте переиндексацию");
-  await page.getByLabel("Показать", { exact: true }).selectOption("");
-  await page.locator(".ad-record").first().click();
-  await page.locator("summary").filter({ hasText: "Дополнительно" }).click();
-  await page.getByRole("button", { name: "Перестроить индекс", exact: true }).click(); await confirm(page);
-  await step(page, "Обновите из источника");
-  await page.locator(".ad-record").first().click();
-  await page.getByRole("button", { name: "Обновить из источника", exact: true }).click(); await confirm(page);
-  await page.locator('[data-tour="admin-escalations"]').click();
-  await step(page, "Обработайте заявку");
-  await page.locator(".support-ticket-card").first().click();
-  await page.locator("#support-ticket-status").selectOption("resolved");
-  await page.locator("#support-resolution").fill("Заменили бумагу");
-  await page.getByRole("button", { name: "Сохранить и назначить на себя" }).click();
-  await step(page, "Откройте обращения из поиска");
-  await page.getByRole("button", { name: "Из поиска", exact: true }).click();
-  await step(page, "Возьмите обращение в работу");
-  await page.locator(".ad-record").first().click();
-  await page.getByRole("button", { name: "Взять в работу", exact: true }).click();
-  await step(page, "Проверьте повтор уведомления");
-  await page.locator(".ad-record").first().click();
-  await page.getByRole("button", { name: "Повторить отправку", exact: true }).click();
-  await page.locator('[data-tour="admin-unanswered"]').click();
-  await step(page, "Откройте контекст вопроса");
-  await page.locator(".ad-record").first().click();
-  await step(page, "Перейдите к диалогам"); await closeEditor(page);
-  await page.locator('[data-tour="admin-conversations"]').click();
-  await page.locator(".ad-record").first().click();
-  await step(page, "Откройте пользователей"); await closeEditor(page);
-  await page.locator('[data-tour="admin-users"]').click();
-  await step(page, "Измените учебную роль");
-  await page.getByRole("button", { name: "cashier@example.invalid", exact: true }).click();
-  await page.getByRole("combobox", { name: "Роль", exact: true }).selectOption("it");
-  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
-  await step(page, "Заблокируйте учебный доступ");
-  await page.getByRole("button", { name: "cashier@example.invalid", exact: true }).click();
-  await page.getByRole("button", { name: "Заблокировать доступ", exact: true }).click(); await confirm(page);
-  await step(page, "Восстановите доступ");
-  await page.getByRole("button", { name: "cashier@example.invalid", exact: true }).click();
-  await page.getByRole("button", { name: "Открыть доступ", exact: true }).click(); await confirm(page);
-  await step(page, "Демонстрация пройдена");
-  await expect(page.getByRole("progressbar", { name: "Прогресс обучения" })).toHaveAttribute("value", "34");
-  await coach(page).getByRole("button", { name: "Завершить", exact: true }).click();
-  expect(apiRequests).toEqual([]); expect(errors).toEqual([]);
-  await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute("content", /connect-src 'none'/);
-  expect(await page.context().cookies()).toEqual([]);
-});
-
-for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 430 }]) {
-  test(`mobile demo, skip, resume and reset ${viewport.height}`, async ({ page }) => {
-    await page.setViewportSize(viewport);
-    const { apiRequests, errors } = await setup(page);
-    await page.evaluate(() => localStorage.setItem("production-history-sentinel", "keep"));
-    await coach(page).getByRole("button", { name: "Начать", exact: true }).click();
-    await page.getByRole("button", { name: "Пропустить шаг", exact: true }).click();
-    await step(page, "Задайте вопрос");
-    await page.getByRole("button", { name: "Пропустить обучение", exact: true }).click();
-    await page.locator(".composer-input").fill("Как заменить бумагу?"); await page.locator(".composer-send").click();
-    await expect(page.locator(".chat-thread")).toContainText("Демо-ответ");
-    await page.reload();
-    await page.getByRole("button", { name: "Продолжить обучение", exact: true }).click();
-    await step(page, "Задайте вопрос");
-    await page.getByRole("button", { name: "Повторить обучение", exact: true }).click();
-    await step(page, "Пройдите путь пользователя и администратора");
-    await page.getByRole("button", { name: "Пропустить обучение", exact: true }).click();
-    await page.getByRole("button", { name: "Техподдержка", exact: true }).click();
-    await page.getByRole("button", { name: "АТОЛ", exact: true }).click();
-    await page.getByRole("textbox", { name: "Ваш ответ", exact: true }).fill("Бумага не печатается");
-    await page.locator(".support-send").click();
-    await expect(page.locator(".support-choices")).toContainText("Нужен специалист");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.locator('.support-header [aria-label="Закрыть"]').click();
-    page.once("dialog", dialog => dialog.accept());
-    await page.getByRole("button", { name: "Сбросить демоданные", exact: true }).click();
-    await step(page, "Пройдите путь пользователя и администратора");
-    expect(await page.evaluate(() => localStorage.getItem("production-history-sentinel"))).toBe("keep");
-    await expect(page.locator(".composer-send")).toBeInViewport();
-    await expect.poll(async () => {
-      const bar = await page.locator(".demo-bar").boundingBox();
-      const toolbar = await page.locator(".mobile-toolbar").boundingBox();
-      return toolbar.y >= bar.y + bar.height - 1;
-    }).toBe(true);
-    expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.includes("presentation-demo-v1")).every(key => !sessionStorage.getItem(key).includes("Бумага не печатается")))).toBe(true);
-    expect(apiRequests).toEqual([]); expect(errors).toEqual([]);
-    if (viewport.height === 844) await page.screenshot({ path: "test-results/demo-mobile.png" });
+// Browser contract fixtures. The live suite uses the Compose server.
+async function stand(page, { role = "admin", models = "ready", sessionStatus = 200 } = {}) {
+  const calls = [];
+  let nextId = 0;
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname.slice("/api/v1".length);
+    calls.push([route.request().method(), path, route.request().postData()]);
+    const json = (payload, status = 200) => route.fulfill({ json: payload, status });
+    if (path === "/health") return json({ status: "ok", models });
+    if (path === "/presentation/session") return json({ status: "OK" }, sessionStatus);
+    if (path === "/auth/me") return json({ id: 1, role, email: "presenter@example.com" });
+    if (path === "/conversations") return json({ id: `00000000-0000-0000-0000-${String(++nextId).padStart(12, "0")}` }, 201);
+    if (path === "/chat/messages") return json({ status: "answered", answer: "Ответ от проверочного сервера", confidence: 0.95,
+      sources: [{ title: "Руководство АТОЛ", url: "https://example.com/manual", score: 0.95 }] });
+    if (path === "/admin/documents") return json({ items: [], total: 0 });
+    return json([]);
   });
+  await page.goto("/");
+  return calls;
 }
 
+test("automatic server login, sourced chat and presentation admin", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 980 });
+  const calls = await stand(page);
+  await expect(page.locator(".demo-bar")).toBeVisible();
+  expect(calls.slice(0, 3).map(call => call.slice(0, 2))).toEqual([
+    ["GET", "/health"], ["POST", "/presentation/session"], ["GET", "/auth/me"],
+  ]);
+  expect(calls[1][2]).toBeNull();
+  await page.getByRole("button", { name: "Начать", exact: true }).click();
+  await page.locator('[data-tour="new-chat"]').click();
+  await expect(page.locator(".demo-coach h2")).toHaveText("Задайте вопрос");
+  await expect(page.locator(".demo-highlight")).toBeVisible();
+  await page.locator(".composer-input").fill("Как заправить ленту?");
+  await page.locator(".composer-send").click();
+  await expect(page.locator(".demo-coach h2")).toHaveText("Проверьте источник");
+  await expect(page.getByText("Ответ от проверочного сервера", { exact: true }).first()).toBeVisible();
+  await expect(page.locator('[data-tour="sources"] a').first()).toHaveAttribute("href", "https://example.com/manual");
+  await page.getByRole("button", { name: "Пропустить обучение" }).click();
+  await page.locator('[data-tour="admin-open"]').click();
+  await expect(page.locator(".ad-shell")).toBeVisible();
+  await expect.poll(() => calls.some(call => call[1] === "/admin/documents")).toBe(true);
+  await page.getByRole("button", { name: "Повторить обучение" }).click();
+  await expect(page.locator(".demo-coach h2")).toContainText("Пройдите путь");
+});
+test("refuses a cashier session", async ({ page }) => {
+  await stand(page, { role: "kassir" });
+  await expect(page.getByRole("status")).toContainText("не подтвердил");
+  await expect(page.locator(".admin-entry,.demo-bar,.composer-input")).toHaveCount(0);
+});
+test("unavailable AI is visible and prevents automatic login", async ({ page }) => {
+  const calls = await stand(page, { models: "failed" });
+  await expect(page.getByRole("status")).toContainText("Модели ИИ не готовы");
+  expect(calls.some(call => call[1] === "/presentation/session")).toBe(false);
+});
+test("denied session never opens the product", async ({ page }) => {
+  const calls = await stand(page, { sessionStatus: 403 });
+  await expect(page.getByRole("button", { name: "Попробовать снова" })).toBeVisible();
+  await expect(page.locator(".admin-entry,.demo-bar")).toHaveCount(0);
+  expect(calls.some(call => call[1] === "/auth/me")).toBe(false);
+});
+test("mobile progress survives reload and can restart", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stand(page);
+  await page.getByRole("button", { name: "Начать", exact: true }).click();
+  await page.getByRole("button", { name: "Пропустить шаг" }).click();
+  await page.reload();
+  await expect(page.locator(".demo-coach h2")).toHaveText("Задайте вопрос");
+  await page.getByRole("button", { name: "Повторить обучение" }).click();
+  await expect(page.locator(".demo-coach h2")).toContainText("Пройдите путь");
+});
