@@ -4,10 +4,12 @@ services:
   db:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DB_PORT_EXTERNAL:-5432}:5432"
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:-${DB_USER:?Set POSTGRES_USER or DB_USER}}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${DB_PASS:?Set POSTGRES_PASSWORD or DB_PASS}}
+      POSTGRES_DB: ${POSTGRES_DB:-${DB_NAME:?Set POSTGRES_DB or DB_NAME}}
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./deploy/init-db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro
@@ -34,9 +36,9 @@ services:
       MODE: prod
       DB_HOST: db
       DB_PORT: 5432
-      DB_USER: ${POSTGRES_USER}
-      DB_PASS: ${POSTGRES_PASSWORD}
-      DB_NAME: ${APP_DB_NAME:-${POSTGRES_DB}}
+      DB_USER: ${POSTGRES_USER:-${DB_USER}}
+      DB_PASS: ${POSTGRES_PASSWORD:-${DB_PASS}}
+      DB_NAME: ${APP_DB_NAME:-${POSTGRES_DB:-${DB_NAME}}}
       ENABLE_DOCS: 'false'
       CORS_ORIGINS: '[]'
       HF_HOME: /cache/huggingface
