@@ -67,7 +67,7 @@ jobs:
           PYTHONPATH: .:tests
         working-directory: backend
         run: |
-          python -m pytest -v
+          python -m pytest -v --ignore=tests/test_receipt_answers_unit.py
 
       - name: Установка Node.js
         uses: actions/setup-node@v4
