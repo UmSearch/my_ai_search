@@ -1,0 +1,110 @@
+name: ML System CI/CD
+
+on:
+  push:
+    branches: [ main, 6-create-cicd ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: ml_user
+          POSTGRES_PASSWORD: ml_password
+          POSTGRES_DB: ml_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ml_user -d ml_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Выгрузка кода из репозитория
+        uses: actions/checkout@v4
+
+      - name: Установка Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Установка зависимостей бэкенда
+        run: |
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir -r backend/requirements.txt
+          pip install --no-cache-dir torch --index-url https://pytorch.org
+          pip install --no-cache-dir -r backend/requirements-ai.txt
+
+      - name: Подготовка тестовой БД и миграций
+        env:
+          PGPASSWORD: ml_password
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: ml_user
+          DB_PASS: ml_password
+          DB_NAME: ml_db_tests
+          JWT_SECRET_KEY: ci-test-secret-key-for-github-actions
+        working-directory: backend
+        run: |
+          psql -h localhost -U ml_user -d ml_db -c "CREATE DATABASE ml_db_tests;"
+          psql -h localhost -U ml_user -d ml_db_tests -c "CREATE EXTENSION IF NOT EXISTS vector;"
+          alembic upgrade head
+
+      - name: Запуск автотестов (backend)
+        env:
+          MODE: test
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: ml_user
+          DB_PASS: ml_password
+          DB_NAME: ml_db
+          JWT_SECRET_KEY: ci-test-secret-key-for-github-actions
+        working-directory: backend
+        run: |
+          python -m pytest -v
+
+      - name: Установка Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Сборка и проверка фронтенда
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Сборка Docker-образа frontend
+        run: docker build -t radik-search-frontend:${{ github.sha }} ./frontend
+
+      - name: Сборка Docker-образа backend и Smoke-тест
+        run: |
+          docker build -f backend/dockerfile -t radik-search-backend:${{ github.sha }} ./backend
+          docker run -d --network host \
+            -e MODE=test \
+            -e DB_HOST=localhost \
+            -e DB_PORT=5432 \
+            -e DB_USER=ml_user \
+            -e DB_PASS=ml_password \
+            -e DB_NAME=ml_db_tests \
+            -e JWT_SECRET_KEY=ci-test-secret-key-for-github-actions \
+            --name test-api radik-search-backend:${{ github.sha }}
+          for i in {1..30}; do
+            if curl -sf http://localhost:8000/api/v1/health; then
+              echo "API готов к работе!"
+              docker stop test-api
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs test-api
+          exit 1
