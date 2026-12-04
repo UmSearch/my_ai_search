@@ -63,6 +63,8 @@ jobs:
           alembic upgrade head
 
       - name: Запуск автотестов (backend)
+        env:
+          PYTHONPATH: .:tests
         working-directory: backend
         run: |
           python -m pytest -v
