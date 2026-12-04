@@ -40,6 +40,12 @@ jobs:
       - name: Выгрузка кода из репозитория
         uses: actions/checkout@v4
 
+      - name: Освобождение места на диске раннера
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+          df -h
+
       - name: Установка Python 3.14
         uses: actions/setup-python@v5
         with:
