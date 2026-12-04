@@ -1,3 +1,4 @@
+![ML System CI/CD](https://github.com/M4RGINAL1981/ai-system-Enterprise-RAG/actions/workflows/ml-ci-cd.yml/badge.svg)
 > **Текущая база: Вики Принт, Пирит 2Ф и АТОЛ FPrint-22ПТК.**
 > Авторизация, админка и поддержка объединены с поиском в этой ветке.
 > Начните с [запуска и устройства проекта](backend/data/CUSTOMER_KNOWLEDGE.md#запуск-приложения-с-этой-базой).
