@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+from uuid import uuid4
 from datetime import datetime, timezone
 from src.models.enums import UserRole, Status
 from src.exceptions import NotificationRetryException
@@ -7,6 +8,7 @@ from src.services.base import BaseService
 from src.ai.ingestion.base import KnowledgeSource
 from src.schemas.documents import DocumentAddSchema
 from src.schemas.admin import DocumentImport
+from src.schemas.admin import UnansweredResolveRequest
 from src.exceptions import (
     NoResultFoundException,
     ObjectAlreadyExistsException,
@@ -352,3 +354,33 @@ class AdminService(BaseService):
             return await self.db.users.get_specialists()
         except DatabaseException as error:
             raise AdminStorageException from error
+
+    async def get_unanswered_clusters(self, limit: int = 25, offset: int = 0):
+        try: 
+            return await self.db.messages.get_unanswered_clusters(limit, offset)
+        except DatabaseException as error:
+            raise AdminStorageException from error
+
+    async def get_analytics_overview(self, days: int = 30):
+        try: 
+            return await self.db.messages.get_analytics_overview(days)
+        except DatabaseException as error:
+            raise AdminStorageException from error 
+
+    async def resolve_unanswered_cluster(self, data: UnansweredResolveRequest):
+        document = DocumentAddSchema(
+            title = data.title,
+            content = data.content,
+            source_url=f"{data.source_url}#cluster-{uuid4().hex[:8]}",
+            source_type = "manual",
+            checksum = ""
+        )
+
+        try: 
+            saved = await self._write_document(document=document)
+            await self.db.messages.mark_cluster_resolved(data.cluster_key, saved.id)
+            await self.db.commit()
+            return saved 
+        except DatabaseException as error:
+            await self.db.rollback()
+            raise AdminStorageException from error 

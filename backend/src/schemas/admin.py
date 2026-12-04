@@ -1,6 +1,7 @@
 from typing import Generic, TypeVar, Literal
 from uuid import UUID
 from urllib.parse import urlsplit
+from datetime import datetime
 import re
 from pydantic import (
     BaseModel,
@@ -56,9 +57,7 @@ class DocumentCreate(AdminInput):
 
 class DocumentPatch(PatchInput):
     title: str | None = Field(default=None, min_length=1, max_length=512, pattern=r"\S")
-    content: str | None = Field(
-        default=None, min_length=1, max_length=300000, pattern=r"\S"
-    )
+    content: str | None = Field(default=None, min_length=1, max_length=300000, pattern=r"\S")
 
 
 class DocumentImport(AdminInput):
@@ -98,3 +97,38 @@ class EscalationPatch(AdminInput):
         ):
             raise ValueError("Поле не может быть пустым")
         return self
+
+
+class UnansweredClusterSchema(BaseModel):
+    cluster_key: str = Field(description="Нормализованный текст вопроса (в нижнем регистре) для группировки и закрытия кластера")
+    question: str = Field(min_length=1, description="Вопрос на который пользователи не получили ответ")
+    unique_users_count: int = Field(ge=1, description="Кол-во уникальных пользователей, что не получили ответ на вопрос")
+    total_attempts: int = Field(ge=1, description="Сколько всего раз пользователи спросили")
+    last_asked_at: datetime = Field(description="Последнее обращение")
+    sample_conversation_id: UUID | None = Field(default=None, description="Поле для директора, чтобы была возможность открыть диалог")
+
+class AnalyticsOverviewSchema(BaseModel):
+    total_questions: int = Field(ge=0, description="Общее количество вопросов пользователей за выбранный период")
+    answered_count: int = Field(ge=0, description="Количество вопросов, на которые система дала уверенный ответ")
+    unanswered_count: int = Field(ge=0, description="Количество вопросов без ответа (переведённых на специалиста)")
+    answer_rate: float = Field(ge=0.0, le=100.0, description="Доля успешных ответов системы в процентах (от 0 до 100)")
+    open_clusters_count: int = Field(ge=0, description="Количество уникальных неотвеченных тем, ожидающих добавления в базу знаний") 
+
+class UnansweredResolveRequest(AdminInput):
+    cluster_key: str = Field(description="Ключ закрываемого кластера неотвеченных вопросов")
+    title: str = Field(min_length=1, max_length=512, pattern=r"\S", description="Заголовок новой статьи в базе знаний")
+    content: str = Field(min_length=1, max_length=300000, pattern=r"\S", description="Текст ответа, который будет проиндексирован для поиска")
+    source_url: str = Field(max_length=2048, default="https://radik-search.ru", description="Ссылка на источник информации (по умолчанию внутренняя база знаний)")
+
+    @field_validator("source_url")
+    @classmethod
+    def validate_url(cls, value: str) -> str:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+        ):
+            raise ValueError("Нужна HTTP(S)-ссылка без учётных данных")
+        return value

@@ -15,6 +15,7 @@ from src.schemas.conversations import ConversationSchema
 from src.schemas.documents import DocumentSchema, DocumentSummary
 from src.schemas.escalations import EscalationSchema
 from src.schemas.messages import MessageSchema
+from src.schemas.admin import UnansweredClusterSchema, AnalyticsOverviewSchema, UnansweredResolveRequest
 from src.exceptions import (
     NoUserFoundException,
     NoUserFoundHTTPException,
@@ -342,3 +343,29 @@ async def get_specialists(admin_id: AdminIdDep, service: AdminServiceDep):
         return await service.get_specialists()
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error
+
+
+@admin_router.get("/analytics/unanswered-clusters", response_model=Page[UnansweredClusterSchema])
+async def get_unanswered_clusters(admin_id: AdminIdDep, service: AdminServiceDep, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0)):
+    try:
+        return await service.get_unanswered_clusters(limit, offset)
+    except AdminStorageHTTPException as error:
+        raise AdminConflictHTTPException from error
+
+@admin_router.get("/analytics/overview", response_model=AnalyticsOverviewSchema)
+async def get_analytics_overview(admin_id: AdminIdDep, service: AdminServiceDep, days: int = Query(30, ge=1, le=365)):
+    try:
+        return await service.get_analytics_overview(days)
+    except AdminStorageHTTPException as error:
+        raise AdminConflictHTTPException from error
+
+@admin_router.post("/analytics/unanswered/resolve", response_model=DocumentSchema, status_code=201)
+async def resolve_unanswered_cluster(admin_id: AdminIdDep, service: AdminServiceDep, data: UnansweredResolveRequest):
+    try:
+        return await service.resolve_unanswered_cluster(data)
+    except AdminStorageHTTPException as error:
+        raise AdminConflictHTTPException from error
+    except AdminConflictException as error: 
+        raise AdminConflictHTTPException from error
+    except DocumentIndexingException as error: 
+        raise DocumentIndexingHTTPException from error

@@ -5,11 +5,16 @@ import { DELIVERY, WORK, SECTIONS, dateLabel, errorLabel, SafeLink, Badge } from
 
 const blank = { title: "", content: "", source_url: "", url: "", role: "kassir", assigned_to: "", resolution: "", work_status: "new" };
 export default function AdminEditor({ section, editor, user, onBusy, onClose, onSaved }) {
-  const editing = editor.mode === "edit";
+    const editing = editor.mode === "edit";
   const viewing = editor.mode === "view";
   const importing = editor.mode === "import";
+  const resolving = editor.mode === "resolve";
   const [record, setRecord] = useState(editor.row || null);
-  const [form, setForm] = useState({ ...blank, ...editor.row });
+  const [form, setForm] = useState(
+    resolving
+      ? { ...blank, title: editor.row?.question || "", content: "", source_url: "https://radik-search.ru" }
+      : { ...blank, ...editor.row }
+  );
   const [original, setOriginal] = useState(null);
   const [specialists, setSpecialists] = useState([]);
   const [loading, setLoading] = useState(editing);
@@ -17,7 +22,7 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const [retry, setRetry] = useState(0);
-  const dirty = viewing ? false : editing ? original && Object.keys(form).some((key) => form[key] !== original[key]) : Object.keys(blank).some((key) => form[key] !== blank[key]);
+  const dirty = viewing ? false : resolving ? Boolean(form.content?.trim()) : editing ? original && Object.keys(form).some((key) => form[key] !== original[key]) : Object.keys(blank).some((key) => form[key] !== blank[key]);
   const dialog = useRef(null); const locked = useRef(false); const closeRef = useRef(null);
   function close() { if (!locked.current && (!dirty || window.confirm("Закрыть без сохранения?"))) onClose(); }
   closeRef.current = close;
@@ -55,13 +60,17 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
       if (["archive", "restore", "refresh", "reindex"].includes(action)) await adminRequest(`documents/${id}/${action}`, { method: "POST" });
       else if (action === "retry-notification") await adminRequest(`escalations/${id}/retry-notification`, { method: "POST" });
       else if (action === "block" || action === "unblock") await adminRequest(`users/${id}`, { method: "PATCH", data: { is_active: action === "unblock" } });
-      else await adminRequest(importing ? "documents/import" : editing ? `${section}/${id}` : section, { method: editing ? "PATCH" : "POST", data });
-      onSaved({ archive: "Документ убран из поиска.", restore: "Документ снова доступен в поиске.", refresh: "Документ обновлён из источника.", reindex: "Индекс обновлён.", block: "Доступ заблокирован. Старые сессии завершены.", unblock: "Доступ открыт. Пользователь может войти снова.", "retry-notification": "Уведомление отправлено." }[action] || (section === "documents" ? "Документ сохранён и доступен в поиске." : "Изменения сохранены."));
+      else await adminRequest(resolving ? "analytics/unanswered/resolve" : importing ? "documents/import" : editing ? `${section}/${id}` : section, { method: editing ? "PATCH" : "POST", data });
+      onSaved({ archive: "Документ убран из поиска.", restore: "Документ снова доступен в поиске.", refresh: "Документ обновлён из источника.", reindex: "Индекс обновлён.", block: "Доступ заблокирован. Старые сессии завершены.", unblock: "Доступ открыт. Пользователь может войти снова.", "retry-notification": "Уведомление отправлено." }[action] || (resolving ? "Ответ добавлен в базу знаний, вопрос закрыт." : section === "documents" ? "Документ сохранён и доступен в поиске." : "Изменения сохранены."));
     } catch (e) { setError(errorLabel(e)); setConfirmation(null); }
     finally { locked.current = false; setBusy(false); }
   }
   function submit(event) {
     event.preventDefault();
+    if (resolving) {
+      perform("save", { cluster_key: record.cluster_key, title: form.title, content: form.content, source_url: form.source_url });
+      return;
+    }
     const keys = importing ? ["url"] : section === "documents" ? (editing ? ["title", "content"] : ["title", "content", "source_url"]) : section === "users" ? ["role"] : ["assigned_to", "work_status", "resolution"];
     if (section === "escalations") {
       if (form.work_status === "in_progress" && !form.assigned_to) { setError("Выберите ответственного."); return; }
@@ -86,8 +95,13 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
       {loading ? <div className="ad-empty" role="status"><span className="ad-spinner" />Загрузка…</div> : (!editing || original) && <>
         {viewing ? <><h3>{record.title || record.question}</h3><Messages conversationId={section === "conversations" ? record.id : record.conversation_id} /></> : <>
         {archived && <div className="ad-tip">Документ в архиве. Он сохранён, но не используется в новых ответах.</div>}
-        <form id="ad-record-form" onSubmit={submit}><fieldset disabled={busy || !!confirmation || archived}>
-          {importing ? field("url", "Ссылка на статью базы знаний", { type: "url", placeholder: "https://help.dreamkas.ru/kb/…", maxLength: 2048 }) : section === "documents" ? <>
+                <form id="ad-record-form" onSubmit={submit}><fieldset disabled={busy || !!confirmation || archived}>
+          {resolving ? <>
+            <div className="ad-tip">Этот вопрос задали <strong>{record.unique_users_count}</strong> уникальных пользователей (всего попыток: <strong>{record.total_attempts}</strong>). После сохранения статья проиндексируется и попадёт в поиск.</div>
+            {field("title", "Заголовок статьи в базе знаний", { maxLength: 512 })}
+            {field("source_url", "Ссылка на источник", { type: "url", maxLength: 2048 })}
+            {field("content", "Текст ответа для сотрудников", { multiline: true, maxLength: 300000, placeholder: "Напишите подробную инструкцию, которая решит этот вопрос..." })}
+          </> : importing ? field("url", "Ссылка на статью базы знаний", { type: "url", placeholder: "https://dreamkas.ru…", maxLength: 2048 }) : section === "documents" ? <>
             {field("title", "Название", { maxLength: 512 })}
             {editing ? <div className="ad-document-meta"><SafeLink url={record.source_url} /></div> : field("source_url", "Ссылка на источник", { type: "url", maxLength: 2048 })}
             {field("content", "Текст", { multiline: true, maxLength: 300000 })}
@@ -103,6 +117,7 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
             {field("resolution", "Итог обращения", { multiline: true, maxLength: 4000, required: ["resolved", "closed"].includes(form.work_status), placeholder: "Что сделали или почему закрыли обращение" })}
           </>}
         </fieldset></form>
+        {resolving && record?.sample_conversation_id && <details className="ad-details"><summary>Посмотреть пример диалога</summary><Messages conversationId={record.sample_conversation_id} /></details>}
         {section === "escalations" && <><details className="ad-details"><summary>Переписка</summary><Messages conversationId={record.conversation_id} /></details><div className="ad-delivery"><span>Уведомление VK: {DELIVERY[record.status]}</span>{record.status !== "sent" && <button className="ad-button" disabled={busy || !!dirty} onClick={() => perform("retry-notification")}>Повторить отправку</button>}</div></>}
         {editing && !confirmation && <div className="ad-advanced">
           {section === "documents" && (archived ? <button className="ad-button ad-primary" disabled={busy} onClick={() => setConfirmation("restore")}>Вернуть в поиск</button> : <><div className="ad-action-line">{["confluence", "html"].includes(record.source_type) && <button className="ad-button" disabled={busy || !!dirty} onClick={() => setConfirmation("refresh")}>Обновить из источника</button>}<button className="ad-button" disabled={busy || !!dirty} onClick={() => setConfirmation("archive")}>В архив</button></div><details className="ad-details"><summary>Дополнительно</summary><button className="ad-button" disabled={busy || !!dirty} onClick={() => setConfirmation("reindex")}>Перестроить индекс</button></details></>)}

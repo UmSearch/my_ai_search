@@ -73,26 +73,45 @@ function Resource({ section, user, onBusy, compact = false }) {
   const [filter, setFilter] = useState(section === "escalations" ? "new" : "");
   const [editor, setEditor] = useState(null);
   const [notice, setNotice] = useState("");
+  const [overview, setOverview] = useState(null);
   const limit = 25;
   useEffect(() => {
     const controller = new AbortController(); let active = true;
     setLoading(true); setError("");
     const extra = section === "documents" ? `&archived=${filter === "archived"}` : section === "escalations" && filter ? `&work_status=${filter}` : "";
-    adminRequest(`${section}?limit=${limit}&offset=${offset}${extra}`, { signal: controller.signal }).then((data) => {
+    const endpoint = section === "unanswered" ? "analytics/unanswered-clusters" : section;
+    Promise.all([
+      adminRequest(`${endpoint}?limit=${limit}&offset=${offset}${extra}`, { signal: controller.signal }),
+      section === "unanswered" ? adminRequest("analytics/overview?days=30", { signal: controller.signal }) : Promise.resolve(null),
+    ]).then(([data, stats]) => {
       if (!active) return;
       if (offset > 0 && offset >= data.total) { setOffset(Math.max(0, Math.floor((data.total - 1) / limit) * limit)); return; }
       setPage(data);
+      if (stats) setOverview(stats);
     }).catch((e) => { if (active) setError(errorLabel(e)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; controller.abort(); };
   }, [section, offset, revision, filter]);
   const filters = section === "escalations" ? { "": "Все обращения", ...WORK } : section === "documents" ? { "": "В поиске", archived: "Архив" } : null;
   const refresh = () => setRevision((v) => v + 1);
-  const open = (row) => setEditor({ mode: ["conversations", "unanswered"].includes(section) ? "view" : "edit", row });
-  return <section className={compact ? "ad-resource-inline" : "ad-content"}>
-    <div className="ad-heading"><div><h1>{compact ? "Обращения из поиска" : info.title}{!loading && !error && <span className="ad-heading-count">{page.total}</span>}</h1>{section === "unanswered" && <p>Вопросы, для которых не нашлось ответа в базе знаний.</p>}</div>{section === "documents" && <div className="ad-heading-actions"><button className="ad-button" onClick={() => setEditor({ mode: "create" })}>Написать документ</button><button className="ad-button ad-primary" onClick={() => setEditor({ mode: "import" })}>Добавить по ссылке</button></div>}</div>
+  const open = (row) => setEditor({ mode: section === "unanswered" ? "resolve" : section === "conversations" ? "view" : "edit", row });
+    return <section className={compact ? "ad-resource-inline" : "ad-content"}>
+    <div className="ad-heading"><div><h1>{compact ? "Обращения из поиска" : info.title}{!loading && !error && <span className="ad-heading-count">{page.total}</span>}</h1>{section === "unanswered" && <p>Вопросы, на которые пользователи не получили ответ. Нажмите на вопрос, чтобы добавить ответ в базу знаний.</p>}</div>{section === "documents" && <div className="ad-heading-actions"><button className="ad-button" onClick={() => setEditor({ mode: "create" })}>Написать документ</button><button className="ad-button ad-primary" onClick={() => setEditor({ mode: "import" })}>Добавить по ссылке</button></div>}</div>
     {notice && <div className="ad-notice" role="status">✓ {notice}<button aria-label="Закрыть уведомление" onClick={() => setNotice("")}>×</button></div>}
+    {section === "unanswered" && overview && (
+      <div className="ad-overview">
+        <div>
+          <span className="ad-overview-icon"><Icon name="search" size={24} /></span>
+          <div><span>Открытых пробелов (тем)</span><strong>{overview.open_clusters_count}</strong></div>
+        </div>
+        <div>
+          <span className="ad-overview-icon"><Icon name="file" size={24} /></span>
+          <div><span>Успешных ответов (30 дн.)</span><strong>{overview.answer_rate}%</strong></div>
+        </div>
+        <p>За последние 30 дней задано <strong>{overview.total_questions}</strong> вопросов: модель ответила на <strong>{overview.answered_count}</strong>, без ответа осталось <strong>{overview.unanswered_count}</strong>.</p>
+      </div>
+    )}
     <div className="ad-card"><div className="ad-tools">{filters && <select aria-label="Показать" value={filter} onChange={(e) => { setFilter(e.target.value); setOffset(0); }}>{Object.entries(filters).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}<button className="ad-button" disabled={loading} onClick={refresh}>↻ Обновить</button></div>
-      {loading ? <div className="ad-empty" role="status"><span className="ad-spinner" />Загрузка…</div> : error ? <div className="ad-empty"><p role="alert">{error}</p><button className="ad-button" onClick={refresh}>Повторить</button></div> : !page.items.length ? <div className="ad-empty"><Icon name={info.icon} size={36} /><h3>{section === "escalations" ? "Таких обращений пока нет" : section === "unanswered" ? "Вопросов без ответа пока нет" : "Здесь пока пусто"}</h3></div> : <div className="ad-table-scroll"><table className="ad-table"><thead><tr><th>{section === "users" ? "Пользователь" : ["unanswered", "escalations"].includes(section) ? "Вопрос" : "Название"}</th><th>{section === "users" ? "Роль" : section === "escalations" ? "Статус" : section === "documents" ? "Источник" : "Дата"}</th>{section === "users" && <th>Доступ</th>}<th><span className="ad-sr">Открыть</span></th></tr></thead><tbody>{page.items.map((row) => <tr key={row.id}><td><button className="ad-record" onClick={() => open(row)}><span className="ad-record-icon"><Icon name={info.icon} /></span><span><strong>{row.title || row.email || row.question}</strong>{section === "users" && row.id === user.id && <small>Это вы</small>}{section === "escalations" && <small>{dateLabel(row.created_at)}</small>}</span></button></td><td>{section === "users" ? ROLE_LABELS[row.role] || row.role : section === "escalations" ? <Badge value={row.work_status}>{WORK[row.work_status]}</Badge> : section === "documents" ? <SafeLink url={row.source_url} /> : <span className="ad-date">{dateLabel(row.created_at)}</span>}</td>{section === "users" && <td><Badge value={row.is_active ? "sent" : "failed"}>{row.is_active ? "Открыт" : "Заблокирован"}</Badge></td>}<td><button className="ad-row-open" aria-label="Открыть запись" onClick={() => open(row)}>↗</button></td></tr>)}</tbody></table></div>}
+      {loading ? <div className="ad-empty" role="status"><span className="ad-spinner" />Загрузка…</div> : error ? <div className="ad-empty"><p role="alert">{error}</p><button className="ad-button" onClick={refresh}>Повторить</button></div> : !page.items.length ? <div className="ad-empty"><Icon name={info.icon} size={36} /><h3>{section === "escalations" ? "Таких обращений пока нет" : section === "unanswered" ? "Вопросов без ответа пока нет" : "Здесь пока пусто"}</h3></div> : <div className="ad-table-scroll"><table className="ad-table"><thead><tr><th>{section === "users" ? "Пользователь" : ["unanswered", "escalations"].includes(section) ? "Вопрос" : "Название"}</th>{section === "unanswered" && <th>Пользователей</th>}<th>{section === "users" ? "Роль" : section === "escalations" ? "Статус" : section === "documents" ? "Источник" : "Дата"}</th>{section === "users" && <th>Доступ</th>}<th><span className="ad-sr">Открыть</span></th></tr></thead><tbody>{page.items.map((row) => <tr key={row.id || row.cluster_key}><td><button className="ad-record" onClick={() => open(row)}><span className="ad-record-icon"><Icon name={info.icon} /></span><span><strong>{row.title || row.email || row.question}</strong>{section === "users" && row.id === user.id && <small>Это вы</small>}{section === "escalations" && <small>{dateLabel(row.created_at)}</small>}</span></button></td>{section === "unanswered" && <td><Badge value="not_found">{row.unique_users_count} чел. ({row.total_attempts} раз)</Badge></td>}<td>{section === "users" ? ROLE_LABELS[row.role] || row.role : section === "escalations" ? <Badge value={row.work_status}>{WORK[row.work_status]}</Badge> : section === "documents" ? <SafeLink url={row.source_url} /> : <span className="ad-date">{dateLabel(row.last_asked_at || row.created_at)}</span>}</td>{section === "users" && <td><Badge value={row.is_active ? "sent" : "failed"}>{row.is_active ? "Открыт" : "Заблокирован"}</Badge></td>}<td><button className="ad-row-open" aria-label="Открыть запись" onClick={() => open(row)}>↗</button></td></tr>)}</tbody></table></div>}
       <footer className="ad-pagination"><span>{!loading && !error ? `${page.total ? offset + 1 : 0}–${Math.min(offset + limit, page.total)} из ${page.total}` : ""}</span><div><button className="ad-button" aria-label="Предыдущая страница" disabled={loading || offset === 0} onClick={() => setOffset((v) => Math.max(0, v - limit))}>←</button><button className="ad-button" aria-label="Следующая страница" disabled={loading || !!error || offset + limit >= page.total} onClick={() => setOffset((v) => v + limit)}>→</button></div></footer>
     </div>
     {editor && <AdminEditor section={section} editor={editor} user={user} onBusy={onBusy} onClose={() => setEditor(null)} onSaved={(message) => { setEditor(null); setNotice(message); refresh(); }} />}
