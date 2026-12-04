@@ -10,6 +10,16 @@ on:
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
+    env:
+        MODE: test
+        DB_HOST: localhost
+        DB_PORT: 5432
+        DB_USER: ml_user
+        DB_PASS: ml_password
+        DB_NAME: ml_db
+        JWT_SECRET_KEY: ci-test-secret-key-for-github-actions
+        JWT_ALGORITHM: HS256
+        JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 30
 
     services:
       postgres:
@@ -45,12 +55,7 @@ jobs:
       - name: Подготовка тестовой БД и миграций
         env:
           PGPASSWORD: ml_password
-          DB_HOST: localhost
-          DB_PORT: 5432
-          DB_USER: ml_user
-          DB_PASS: ml_password
           DB_NAME: ml_db_tests
-          JWT_SECRET_KEY: ci-test-secret-key-for-github-actions
         working-directory: backend
         run: |
           psql -h localhost -U ml_user -d ml_db -c "CREATE DATABASE ml_db_tests;"
@@ -58,14 +63,6 @@ jobs:
           alembic upgrade head
 
       - name: Запуск автотестов (backend)
-        env:
-          MODE: test
-          DB_HOST: localhost
-          DB_PORT: 5432
-          DB_USER: ml_user
-          DB_PASS: ml_password
-          DB_NAME: ml_db
-          JWT_SECRET_KEY: ci-test-secret-key-for-github-actions
         working-directory: backend
         run: |
           python -m pytest -v
@@ -97,6 +94,8 @@ jobs:
             -e DB_PASS=ml_password \
             -e DB_NAME=ml_db_tests \
             -e JWT_SECRET_KEY=ci-test-secret-key-for-github-actions \
+            -e JWT_ALGORITHM=HS256 \
+            -e JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30 \
             --name test-api radik-search-backend:${{ github.sha }}
           for i in {1..30}; do
             if curl -sf http://localhost:8000/api/v1/health; then
