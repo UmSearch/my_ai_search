@@ -14,7 +14,7 @@ class VectorSearchService(BaseService):
         if top_k <= 0:
             raise ValueError('Количество подходящих строк должно быть положительным')
 
-        query_embedding = await run_model(self.embedding.embed_query, query)
+        query_embedding = await run_model(self.embedding.embed_query, query, resource='cpu')
 
         return await self.db.document_chunks.search_similar(query_embedding, top_k)
 
