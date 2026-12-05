@@ -119,7 +119,7 @@ class MessageRepository(BaseRepository):
         return raw_q, norm_q, conditions
 
     async def _count_open_clusters(self) -> int:
-        raw_q, norm_q, conditions = self._open_clusters_base()
+        _, norm_q, conditions = self._open_clusters_base()
         
         subq = select(norm_q).join(
             ConversationORM, 
@@ -173,17 +173,59 @@ class MessageRepository(BaseRepository):
                 "open_clusters_count": open_clusters_count }
 
     async def mark_cluster_resolved(self, cluster_key: str, document_id: UUID):
-        stmt = update(self.model).where(
-            self.model.role == Role.assistant, 
-            self.model.response_meta["status"].astext == "not_found",
-            func.lower(func.trim(self.model.response_meta["question"].astext)) == cluster_key.strip().lower()
-        )
+        
+        try:
+            message_ids = [
+                UUID(part.strip())
+                for part in cluster_key.split(",")
+                if part.strip()
+            ]
+        except ValueError:
+            message_ids = []
+
+        if len(message_ids) != 0:
+            stmt = update(self.model).where(
+                self.model.role == Role.assistant, 
+                self.model.response_meta["status"].astext == "not_found",
+                self.model.id.in_(message_ids)
+            )
+        else:
+            stmt = update(self.model).where(
+                self.model.role == Role.assistant, 
+                self.model.response_meta["status"].astext == "not_found",
+                func.lower(func.trim(self.model.response_meta["question"].astext)) == cluster_key.strip().lower()
+            )
         
         stmt = stmt.values(
             response_meta = self.model.response_meta.op("||")(
                 {"resolved_document_id": str(document_id)}
-                )
+            )
         )
 
         await self._execute(stmt)
+
+    async def get_raw_unanswered(self) -> list[dict]:
+        raw_q, _, conditions = self._open_clusters_base()
+        user_expr = func.coalesce(
+            ConversationORM.support_state["_chat_owner"].astext,
+            cast(ConversationORM.id, String)
+        )
+
+        query = (
+            select(
+                self.model.id.label("id"),
+                raw_q.label("question"),
+                user_expr.label("user_key"),
+                self.model.created_at.label("created_at"),
+                self.model.conversation_id.label("conversation_id"),
+            )
+            .join(ConversationORM, ConversationORM.id == self.model.conversation_id)
+            .where(*conditions)
+            .order_by(self.model.created_at.desc())
+        )
+
+        rows = (await self._execute(query)).mappings().all()
+        return [dict(row) for row in rows]
+
+
 
