@@ -176,8 +176,11 @@ def get_admin_service(db: DBDep, notification: NotificationProviderDep):
     from src.ai.ingestion.registry import RegisteredKnowledgeSource
 
     return AdminService(
-        db, source=RegisteredKnowledgeSource(),
-        indexer_factory=build_admin_indexer, notification_provider=notification
+        db, 
+        source=RegisteredKnowledgeSource(),
+        indexer_factory=build_admin_indexer, 
+        notification_provider=notification,
+        embedding_provider=get_embedding_provider()
     )
 
 
