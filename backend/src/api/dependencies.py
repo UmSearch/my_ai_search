@@ -146,6 +146,15 @@ def get_admin_id(user: UserDataDep):
 AdminIdDep = Annotated[int, Depends(get_admin_id)]
 
 
+def get_staff_id(user_data: UserDataDep) -> int:
+    if not (user_data.role in (UserRole.admin, UserRole.it)):
+        raise PermissionHTTPError
+    return user_data.id
+
+
+StaffIdDep = Annotated[int, Depends(get_staff_id)]
+
+
 def require_trusted_origin(request: Request):
     if request.method in {"GET", "HEAD", "OPTIONS"}:
         return
@@ -183,9 +192,7 @@ def get_admin_service(db: DBDep, notification: NotificationProviderDep):
         embedding_provider=get_embedding_provider()
     )
 
-
 AdminServiceDep = Annotated[AdminService, Depends(get_admin_service)]
-
 
 async def check_optional_session(request: Request, db: DBDep):
     token = request.cookies.get("access_token")

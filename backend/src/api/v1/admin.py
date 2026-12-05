@@ -1,7 +1,7 @@
 from uuid import UUID
 from typing import Literal
 from fastapi import APIRouter, Query
-from src.api.dependencies import AdminIdDep, AdminServiceDep
+from src.api.dependencies import AdminIdDep, StaffIdDep, AdminServiceDep
 from src.schemas.admin import (
     Page,
     DocumentCreate,
@@ -104,7 +104,7 @@ async def get_conversation(
 
 @admin_router.get("/escalations", response_model=Page[EscalationSchema])
 async def get_escalations(
-    admin_id: AdminIdDep,
+    staff_id: StaffIdDep,
     service: AdminServiceDep,
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0),
@@ -118,7 +118,7 @@ async def get_escalations(
 
 @admin_router.get("/escalations/{escalation_id}", response_model=EscalationSchema)
 async def get_escalation(
-    admin_id: AdminIdDep, service: AdminServiceDep, escalation_id: UUID
+    staff_id: StaffIdDep, service: AdminServiceDep, escalation_id: UUID
 ):
     try:
         return await service.get_escalation_by_id(escalation_id)
@@ -130,7 +130,7 @@ async def get_escalation(
 
 @admin_router.patch("/escalations/{escalation_id}", response_model=EscalationSchema)
 async def update_escalation(
-    admin_id: AdminIdDep,
+    staff_id: StaffIdDep,
     service: AdminServiceDep,
     escalation_id: UUID,
     data: EscalationPatch,
@@ -338,7 +338,7 @@ async def retry_notification(
 
 
 @admin_router.get("/specialists", response_model=list[User])
-async def get_specialists(admin_id: AdminIdDep, service: AdminServiceDep):
+async def get_specialists(staff_id: StaffIdDep, service: AdminServiceDep):
     try:
         return await service.get_specialists()
     except AdminStorageException as error:
@@ -346,7 +346,7 @@ async def get_specialists(admin_id: AdminIdDep, service: AdminServiceDep):
 
 
 @admin_router.get("/analytics/unanswered-clusters", response_model=Page[UnansweredClusterSchema])
-async def get_unanswered_clusters(admin_id: AdminIdDep, service: AdminServiceDep, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0)):
+async def get_unanswered_clusters(staff_id: StaffIdDep, service: AdminServiceDep, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0)):
     try:
         return await service.get_unanswered_clusters(limit, offset)
     except AdminStorageHTTPException as error:
@@ -360,7 +360,7 @@ async def get_analytics_overview(admin_id: AdminIdDep, service: AdminServiceDep,
         raise AdminConflictHTTPException from error
 
 @admin_router.post("/analytics/unanswered/resolve", response_model=DocumentSchema, status_code=201)
-async def resolve_unanswered_cluster(admin_id: AdminIdDep, service: AdminServiceDep, data: UnansweredResolveRequest):
+async def resolve_unanswered_cluster(staff_id: StaffIdDep, service: AdminServiceDep, data: UnansweredResolveRequest):
     try:
         return await service.resolve_unanswered_cluster(data)
     except AdminStorageHTTPException as error:
@@ -369,3 +369,10 @@ async def resolve_unanswered_cluster(admin_id: AdminIdDep, service: AdminService
         raise AdminConflictHTTPException from error
     except DocumentIndexingException as error: 
         raise DocumentIndexingHTTPException from error
+
+@admin_router.get("/notifications/summary")
+async def get_notifications_summary(staff_id: StaffIdDep, service: AdminServiceDep):
+    try:
+        return await service.get_notifications_summary()
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error

@@ -224,7 +224,11 @@ export default function Sidebar({
 
       </div>
 
-      {user?.role === "admin" && <button className="admin-entry" type="button" onClick={onAdmin} title="Администрирование">⚙ <span>Администрирование</span></button>}
+      {["admin", "it"].includes(user?.role) && (
+        <button className="admin-entry" type="button" onClick={onAdmin} title={user.role === "it" ? "Рабочая панель специалиста" : "Администрирование"}>
+          ⚙ <span>{user.role === "it" ? "Заявки и вопросы" : "Администрирование"}</span>
+        </button>
+      )}
       <div className="sidebar-account">
         <div className="sidebar-account__identity">
           <span className="sidebar-account__avatar" aria-hidden="true">{user ? user.email.charAt(0).toUpperCase() : "○"}</span>

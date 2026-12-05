@@ -67,7 +67,9 @@ export default function SessionApp() {
   />;
 
   return <>
-    {view === "admin" && user?.role === "admin" && <AdminPanel user={user} onBack={() => setView("chat")} onLogout={logout} logoutBusy={logoutBusy} logoutError={logoutError} />}
+    {view === "admin" && ["admin", "it"].includes(user?.role) && (
+      <AdminPanel user={user} onBack={() => setView("chat")} onLogout={logout} logoutBusy={logoutBusy} logoutError={logoutError} />
+    )}    
     <div style={{ height: "100%", display: view === "admin" ? "none" : "block" }}>
     <App
     onAdmin={() => setView("admin")}

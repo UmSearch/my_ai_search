@@ -1,4 +1,5 @@
 import math, string, hashlib, asyncio
+from sqlalchemy import text
 from uuid import uuid4
 from datetime import datetime, timezone
 from src.models.enums import UserRole, Status
@@ -464,6 +465,23 @@ class AdminService(BaseService):
             return overview
         except DatabaseException as error:
             raise AdminStorageException from error 
+
+
+    async def get_notifications_summary(self):
+        try: 
+            search_new = (await self.db.messages.session.execute(
+                text("SELECT COUNT(*) FROM escalations WHERE work_status = 'new'")
+            )).scalar_one()
+            diag_open = (await self.db.messages.session.execute(
+                text("SELECT COUNT(*) FROM support_tickets WHERE status = 'open'")
+            )).scalar_one()
+            return {
+                "search_new": search_new,
+                "diag_open": diag_open,
+                "total_open": search_new + diag_open,
+            }
+        except DatabaseException as error:
+            raise AdminStorageException from error
 
     async def resolve_unanswered_cluster(self, data: UnansweredResolveRequest):
         document = DocumentAddSchema(
