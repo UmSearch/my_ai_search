@@ -7,7 +7,9 @@ from time import perf_counter
 from starlette.responses import JSONResponse
 
 
-_model_lock = asyncio.Lock()
+_gpu_lock = asyncio.Lock()
+_cpu_lock = asyncio.Lock()
+
 _support_jobs = set()
 model_deadline = ContextVar("model_deadline", default=None)
 _rag_jobs = set()
@@ -25,10 +27,10 @@ def remaining_model_time(limit=None):
     return min(limit, remaining) if limit else remaining
 
 
-async def run_support_model(function, *args, timeout=45):
+async def run_support_model(function, *args, timeout=45, resource='gpu'):
     if len(_support_jobs) >= 16:
         raise RuntimeError("Support model queue is full")
-    task = asyncio.create_task(run_model(function, *args))
+    task = asyncio.create_task(run_model(function, *args, resource=resource))
     _support_jobs.add(task)
 
     def finish(done):
@@ -40,16 +42,15 @@ async def run_support_model(function, *args, timeout=45):
     return await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
 
 
-async def run_model(function, *args, **kwargs):
+async def run_model(function, *args, resource='gpu', **kwargs):
     deadline = model_deadline.get()
     if deadline is None:
-        return await _run_model(function, *args, **kwargs)
+        return await _run_model(function, *args, resource=resource, **kwargs)
     remaining = deadline - perf_counter()
     if remaining <= 0 or len(_rag_jobs) >= 16:
         raise TimeoutError("RAG model budget exhausted")
-    # The worker retains the GPU lock until the real computation finishes.
-    # A timed-out caller must not start concurrent GPU work or leave queued jobs.
-    task = asyncio.create_task(_run_model(function, *args, **kwargs))
+
+    task = asyncio.create_task(_run_model(function, *args, resource=resource, **kwargs))
     _rag_jobs.add(task)
     def finish(done):
         _rag_jobs.discard(done)
@@ -63,7 +64,8 @@ async def run_model(function, *args, **kwargs):
         raise
 
 
-async def _run_model(function, *args, **kwargs):
+async def _run_model(function, *args, resource='gpu', **kwargs):
+    _model_lock = _gpu_lock if resource == 'gpu' else _cpu_lock
     queued = perf_counter()
     async with _model_lock:
         remaining_model_time()
