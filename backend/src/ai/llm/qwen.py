@@ -319,11 +319,16 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
         except (ValueError, KeyError, TypeError):
             return None
 
-    @log_execution_time('LLM query classification')
-    def rewrite_query(self, question):
+    @log_execution_time("LLM query classification")
+    def rewrite_query(self, question, intent=None):
         if is_arithmetic_question(question):
-            return 'OFF_TOPIC'
-        label = self._complete(self.INTENT_PROMPT, question)
+            return "OFF_TOPIC"
+
+        label = (
+            intent
+            if intent is not None
+            else self._complete(self.INTENT_PROMPT, question)
+        )
         if label == 'OFF_TOPIC':
             if self.classify_unanswered(question) == 'OFF_TOPIC':
                 return 'OFF_TOPIC'
@@ -350,3 +355,128 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
     def classify_unanswered(self, question):
         label = self._complete(self.FALLBACK_PROMPT, question)
         return 'OFF_TOPIC' if label == 'OFF_TOPIC' else 'NOT_FOUND'
+    def classify_queries(self, questions: list[str]) -> list[str]:
+        if not questions:
+            return []
+        if len(questions) > 2:
+            raise ValueError("Classification batch cannot exceed two questions")
+
+        labels = ["OFF_TOPIC"] * len(questions)
+        pending = [
+            index
+            for index, question in enumerate(questions)
+            if not is_arithmetic_question(question)
+        ]
+
+        if not pending:
+            return labels
+
+        texts = [questions[index] for index in pending]
+
+        if len(texts) == 1:
+            raw_labels = [self._complete(self.INTENT_PROMPT, texts[0])]
+        else:
+            raw_labels = self._classify_pair(texts)
+
+        allowed = {"WORK", "LOCAL_FACT", "OFF_TOPIC"}
+
+        for index, raw in zip(pending, raw_labels, strict=True):
+            text = raw.upper().strip(' .!"\'')
+            match = re.match(r"^(WORK|LOCAL_FACT|OFF_TOPIC)\b", text)
+            label = match.group(1) if match else None
+
+            if label not in allowed:
+                label = self._complete(
+                    self.INTENT_PROMPT,
+                    questions[index],
+                )
+
+            labels[index] = label
+
+        return labels
+
+    def _classify_pair(self, questions: list[str]) -> list[str]:
+        prompts = [
+            self.tokenizer.apply_chat_template(
+                [
+                    {"role": "system", "content": self.INTENT_PROMPT},
+                    {"role": "user", "content": question},
+                ],
+                tokenize=False,
+                add_generation_prompt=True,
+                enable_thinking=False,
+            )
+            for question in questions
+        ]
+
+        lengths = [
+            len(self.tokenizer(prompt)["input_ids"])
+            for prompt in prompts
+        ]
+
+        if max(lengths) > 512:
+            logging.getLogger(__name__).info(
+                "LLM classification batch fallback | reason=long_input "
+                "| lengths=%s",
+                lengths,
+            )
+            return [
+                self._complete(self.INTENT_PROMPT, question)
+                for question in questions
+            ]
+
+        previous_padding_side = self.tokenizer.padding_side
+        previous_pad_token = self.tokenizer.pad_token
+
+        try:
+            self.tokenizer.padding_side = "left"
+
+            if self.tokenizer.pad_token_id is None:
+                if self.tokenizer.eos_token is None:
+                    raise ValueError("Tokenizer has neither PAD nor EOS token")
+                self.tokenizer.pad_token = self.tokenizer.eos_token
+
+            tokens = self.tokenizer(
+                prompts,
+                padding=True,
+                return_tensors="pt",
+            ).to(self.device)
+
+            max_time = remaining_model_time(12)
+            started = perf_counter()
+
+            with torch.inference_mode():
+                output = self.model.generate(
+                    **tokens,
+                    max_new_tokens=8,
+                    do_sample=False,
+                    max_time=max_time,
+                    pad_token_id=self.tokenizer.pad_token_id,
+                )
+
+            duration = perf_counter() - started
+
+            logging.getLogger(__name__).info(
+                "LLM classification batch | size=%s | input_tokens=%s "
+                "| padded_tokens=%s | duration=%.3fs",
+                len(questions),
+                lengths,
+                tokens["input_ids"].shape[-1],
+                duration,
+            )
+
+            remaining_model_time()
+            if duration >= max_time:
+                raise TimeoutError("Classification batch time limit exceeded")
+
+            generated = output[:, tokens["input_ids"].shape[-1]:]
+            return [
+                text.strip()
+                for text in self.tokenizer.batch_decode(
+                    generated,
+                    skip_special_tokens=True,
+                )
+            ]
+        finally:
+            self.tokenizer.padding_side = previous_padding_side
+            self.tokenizer.pad_token = previous_pad_token

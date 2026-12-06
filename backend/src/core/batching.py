@@ -27,6 +27,7 @@ class AsyncBatcher(Generic[Input, Output]):
         max_batch_size: int = 2,
         max_queue_size: int = 16,
         batch_window: float = 0.03,
+        name: str = "embedding",
     ):
         if max_batch_size < 1 or max_queue_size < 1 or batch_window < 0:
             raise ValueError("Invalid batching settings")
@@ -39,6 +40,7 @@ class AsyncBatcher(Generic[Input, Output]):
         )
         self._worker_task: asyncio.Task | None = None
         self._closed = False
+        self._name = name
 
     def start(self) -> None:
         if self._closed:
@@ -46,7 +48,7 @@ class AsyncBatcher(Generic[Input, Output]):
         if self._worker_task is None:
             self._worker_task = asyncio.create_task(
                 self._worker(),
-                name="embedding-batcher",
+                name=f"{self._name}-batcher",
                 context=Context(),
             )
 
@@ -118,7 +120,8 @@ class AsyncBatcher(Generic[Input, Output]):
                 request_ids = [job.request_id for job in active_jobs]
 
                 logger.info(
-                    "Embedding batch start | size=%s | request_ids=%s",
+                    "Batch start | name=%s | size=%s | request_ids=%s",
+                    self._name,
                     len(active_jobs),
                     request_ids,
                 )
@@ -137,8 +140,9 @@ class AsyncBatcher(Generic[Input, Output]):
                         job.future.set_result(result)
 
                 logger.info(
-                    "Embedding batch finished | size=%s | duration=%.3fs "
+                    "Batch finished | name=%s | size=%s | duration=%.3fs "
                     "| request_ids=%s",
+                    self._name,
                     len(active_jobs),
                     loop.time() - started,
                     request_ids,
@@ -152,7 +156,8 @@ class AsyncBatcher(Generic[Input, Output]):
 
             except Exception as error:
                 logger.exception(
-                    "Embedding batch failed | request_ids=%s",
+                    "Batch failed | name=%s | request_ids=%s",
+                    self._name,
                     [job.request_id for job in jobs],
                 )
                 for job in jobs:

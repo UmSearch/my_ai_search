@@ -8,8 +8,15 @@ class LLMProvider(ABC):
         pass
 
     @abstractmethod
-    def rewrite_query(self, question: str) -> str:
+    def rewrite_query(
+        self,
+        question: str,
+        intent: str | None = None,
+    ) -> str:
         pass
+
+    def classify_queries(self, questions: list[str]) -> list[str | None]:
+        return [None for _ in questions]
 
 
 def is_arithmetic_question(question: str) -> bool:

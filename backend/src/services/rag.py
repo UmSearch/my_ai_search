@@ -18,7 +18,9 @@ from src.schemas.rag import (
 from src.services.base import BaseService
 from src.services.vector_search import VectorSearchService
 from src.utils.db import DBManager
-
+from src.core.batching import AsyncBatcher
+from src.core.logging import request_id_context
+from src.middleware.ai_capacity import remaining_model_time
 
 logger = logging.getLogger(__name__)
 
@@ -30,11 +32,13 @@ class RAGService(BaseService):
         search_service: VectorSearchService,
         llm: LLMProvider,
         reranker: RerankerProvider,
+        classification_batcher: AsyncBatcher[str, str | None] | None = None,
     ):
         super().__init__(db)
         self.vector_search = search_service
         self.llm = llm
         self.reranker = reranker
+        self.classification_batcher = classification_batcher
 
     @log_execution_time("RAG")
     async def answer(
@@ -60,9 +64,19 @@ class RAGService(BaseService):
     ) -> RAGResultSchema:
         started = perf_counter()
 
+        intent = None
+
+        if self.classification_batcher is not None:
+            intent = await self.classification_batcher.submit(
+                question,
+                timeout=remaining_model_time(),
+                request_id=request_id_context.get(),
+            )
+
         search_query = await run_model(
             self.llm.rewrite_query,
             question,
+            intent=intent,
         )
 
         logger.info(

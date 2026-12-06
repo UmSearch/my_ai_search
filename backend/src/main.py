@@ -46,6 +46,25 @@ async def lifespan(app: FastAPI):
             messages,
             resource="cpu",
         )
+    async def classify_batch(questions: list[str]) -> list[str | None]:
+        models = app.state.models
+        if models.get("status") != "ready":
+            raise RuntimeError("Search models are not ready")
+
+        return await run_model(
+            models["llm"].classify_queries,
+            questions,
+            resource="gpu",
+        )
+
+    app.state.classification_batcher = AsyncBatcher(
+        classify_batch,
+        name="classification",
+        max_batch_size=2,
+        max_queue_size=16,
+        batch_window=0.03,
+    )
+    app.state.classification_batcher.start()
 
     app.state.embedding_batcher = AsyncBatcher(
         embed_batch,
@@ -89,7 +108,10 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        await app.state.embedding_batcher.close()
+        try:
+            await app.state.classification_batcher.close()
+        finally:
+            await app.state.embedding_batcher.close()
 
 setup_logging()
 logger = logging.getLogger(__name__)

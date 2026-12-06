@@ -68,8 +68,13 @@ def get_rag_service(
     if models.get("status") != "ready":
         return None
     vector_search = VectorSearchService(db, models["embedding"], embedding_batcher=request.app.state.embedding_batcher)
-    return RAGService(db, vector_search, models["llm"], models["reranker"])
-
+    return RAGService(
+        db,
+        vector_search,
+        models["llm"],
+        models["reranker"],
+        classification_batcher=request.app.state.classification_batcher,
+    )
 
 rag_serviceDep = Annotated[RAGService, Depends(get_rag_service)]
 
