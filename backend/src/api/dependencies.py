@@ -74,6 +74,7 @@ def get_rag_service(
         models["llm"],
         models["reranker"],
         classification_batcher=request.app.state.classification_batcher,
+        answer_batcher=request.app.state.answer_batcher,
     )
 
 rag_serviceDep = Annotated[RAGService, Depends(get_rag_service)]

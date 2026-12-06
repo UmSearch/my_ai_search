@@ -29,6 +29,8 @@ async def lifespan(app: FastAPI):
         get_llm_provider,
         get_reranker_provider,
     )
+    from src.ai.llm.base import AnswerRequest
+    from src.schemas.llm import LLMAnswerSchema
     from src.core.batching import AsyncBatcher
     from src.middleware.ai_capacity import run_model
 
@@ -74,6 +76,20 @@ async def lifespan(app: FastAPI):
     )
     app.state.embedding_batcher.start()
 
+    async def answer_batch(requests: list[AnswerRequest]) -> list[LLMAnswerSchema]:
+        models = app.state.models
+        if models.get("status") != "ready":
+            raise RuntimeError("Search models are not ready")
+        return await run_model(models["llm"].generate_batch, requests, resource="gpu")
+
+    app.state.answer_batcher = None
+    if settings.LLM_ANSWER_BATCH_SIZE == 2:
+        app.state.answer_batcher = AsyncBatcher(
+            answer_batch, name="answer", max_batch_size=2,
+            max_queue_size=16, batch_window=0.03,
+        )
+        app.state.answer_batcher.start()
+
     def prepare():
         try:
             for load in (
@@ -111,7 +127,11 @@ async def lifespan(app: FastAPI):
         try:
             await app.state.classification_batcher.close()
         finally:
-            await app.state.embedding_batcher.close()
+            try:
+                await app.state.embedding_batcher.close()
+            finally:
+                if app.state.answer_batcher is not None:
+                    await app.state.answer_batcher.close()
 
 setup_logging()
 logger = logging.getLogger(__name__)

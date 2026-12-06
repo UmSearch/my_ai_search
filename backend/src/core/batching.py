@@ -72,7 +72,7 @@ class AsyncBatcher(Generic[Input, Output]):
         try:
             self._queue.put_nowait(job)
         except asyncio.QueueFull as error:
-            raise TimeoutError("Embedding queue is full") from error
+            raise TimeoutError(f"{self._name} queue is full") from error
 
         try:
             if timeout is None:
