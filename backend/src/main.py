@@ -25,113 +25,23 @@ logging.basicConfig(level=logging.INFO)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from src.api.dependencies import (
-        get_embedding_provider,
-        get_llm_provider,
-        get_reranker_provider,
+        get_embedding_provider, get_llm_provider, get_reranker_provider,
     )
-    from src.ai.llm.base import AnswerRequest
-    from src.schemas.llm import LLMAnswerSchema
-    from src.core.batching import AsyncBatcher
-    from src.middleware.ai_capacity import run_model
-
-    app.state.models = {
-        "status": "loading" if settings.LOAD_SEARCH_MODELS else "disabled"
-    }
-
-    async def embed_batch(messages: list[str]) -> list[list[float]]:
-        models = app.state.models
-        if models.get("status") != "ready":
-            raise RuntimeError("Search models are not ready")
-
-        return await run_model(
-            models["embedding"].embed_queries,
-            messages,
-            resource="cpu",
-        )
-    async def classify_batch(questions: list[str]) -> list[str | None]:
-        models = app.state.models
-        if models.get("status") != "ready":
-            raise RuntimeError("Search models are not ready")
-
-        return await run_model(
-            models["llm"].classify_queries,
-            questions,
-            resource="gpu",
-        )
-
-    app.state.classification_batcher = AsyncBatcher(
-        classify_batch,
-        name="classification",
-        max_batch_size=2,
-        max_queue_size=16,
-        batch_window=0.03,
-    )
-    app.state.classification_batcher.start()
-
-    app.state.embedding_batcher = AsyncBatcher(
-        embed_batch,
-        max_batch_size=2,
-        max_queue_size=16,
-        batch_window=0.03,
-    )
-    app.state.embedding_batcher.start()
-
-    async def answer_batch(requests: list[AnswerRequest]) -> list[LLMAnswerSchema]:
-        models = app.state.models
-        if models.get("status") != "ready":
-            raise RuntimeError("Search models are not ready")
-        return await run_model(models["llm"].generate_batch, requests, resource="gpu")
-
-    app.state.answer_batcher = None
-    if settings.LLM_ANSWER_BATCH_SIZE == 2:
-        app.state.answer_batcher = AsyncBatcher(
-            answer_batch, name="answer", max_batch_size=2,
-            max_queue_size=16, batch_window=0.03,
-        )
-        app.state.answer_batcher.start()
-
+    app.state.models = {"status": "loading" if settings.LOAD_SEARCH_MODELS else "disabled"}
     def prepare():
         try:
-            for load in (
-                get_llm_provider,
-                get_reranker_provider,
-                get_embedding_provider,
-            ):
+            for load in (get_llm_provider, get_reranker_provider, get_embedding_provider):
                 app.state.models["stage"] = load.__name__.removeprefix("get_")
                 load()
-
-            app.state.models.update(
-                status="ready",
-                llm=get_llm_provider(),
-                embedding=get_embedding_provider(),
-                reranker=get_reranker_provider(),
-            )
+            app.state.models.update(status="ready", llm=get_llm_provider(), embedding=get_embedding_provider(), reranker=get_reranker_provider())
             app.state.models.pop("stage", None)
             logger.info("Search models ready")
         except Exception:
             app.state.models["status"] = "failed"
-            logger.exception(
-                "Model initialization failed; support remains available"
-            )
-
+            logger.exception("Model initialization failed; support remains available")
     if settings.LOAD_SEARCH_MODELS:
-        threading.Thread(
-            target=prepare,
-            daemon=True,
-            name="model-loader",
-        ).start()
-
-    try:
-        yield
-    finally:
-        try:
-            await app.state.classification_batcher.close()
-        finally:
-            try:
-                await app.state.embedding_batcher.close()
-            finally:
-                if app.state.answer_batcher is not None:
-                    await app.state.answer_batcher.close()
+        threading.Thread(target=prepare, daemon=True, name="model-loader").start()
+    yield
 
 setup_logging()
 logger = logging.getLogger(__name__)

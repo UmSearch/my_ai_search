@@ -9,7 +9,7 @@ from transformers import AutoConfig, AutoTokenizer, AutoModelForCausalLM, BitsAn
 
 from src.ai.evidence import deserialize_evidence, split_evidence_blocks, render_evidence_blocks, select_requested_groups, exclude_reproduction_blocks
 from src.ai.evidence import include_referenced_footnotes
-from src.ai.llm.base import AnswerRequest, LLMProvider, is_arithmetic_question
+from src.ai.llm.base import LLMProvider, is_arithmetic_question
 from src.core.logging import log_execution_time
 from src.schemas.llm import LLMAnswerSchema
 from src.utils.retry import load_with_retry
@@ -244,7 +244,7 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
             )
         return LLMAnswerSchema(answerable=False, answer=None)
 
-    def _prepare_selection(self, question, context):
+    def generate_extractive(self, question, context):
         ranked = deserialize_evidence(context)
         operation = re.fullmatch(r'как (?:выполнить|сделать|провести|настроить|включить|отключить) (.+?)[?!.]*',
                                  question.strip(), re.I)
@@ -260,26 +260,12 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
             split_evidence_blocks(passages, preserve_procedures=procedure), question,
         )
         blocks = exclude_reproduction_blocks(blocks, question)
-        return blocks
-
-    @staticmethod
-    def _selection_payload(question, blocks):
-        excerpts = '\n\n'.join(f'Block {index}:\n{block.ranking_text}'
-                               for index, block in enumerate(blocks, 1))
-        return excerpts + '\n\nQuestion: ' + question
-
-    def generate_extractive(self, question, context):
-        blocks = self._prepare_selection(question, context)
         if not blocks:
             return LLMAnswerSchema(answerable=False, answer=None)
-        raw = self._generate_text(
-            self.SELECTION_PROMPT, self._selection_payload(question, blocks),
-            max_new_tokens=192,
-        )
-        return self._finish_selection(question, blocks, raw)
-
-    def _finish_selection(self, question, blocks, raw):
-        procedure = bool(re.search(r'(?i)\b(?:как|что сделать|что нужно)\b', question))
+        excerpts = '\n\n'.join(f'Block {index}:\n{block.ranking_text}'
+                               for index, block in enumerate(blocks, 1))
+        raw = self._generate_text(self.SELECTION_PROMPT,
+                                  excerpts + '\n\nQuestion: ' + question, max_new_tokens=192)
         indices = self._parse_selection(raw, len(blocks))
         if indices is None:
             correction = (
@@ -287,7 +273,7 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
                 f'{len(blocks)}, not numbers of steps inside the text. Return valid JSON.'
             )
             raw = self._generate_text(
-                self.SELECTION_PROMPT, self._selection_payload(question, blocks) + correction,
+                self.SELECTION_PROMPT, excerpts + '\n\nQuestion: ' + question + correction,
                 max_new_tokens=192,
             )
             indices = self._parse_selection(raw, len(blocks))
@@ -305,42 +291,6 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
             answerable=True, answer=render_evidence_blocks(selected),
             source_titles=list(dict.fromkeys(block.title for block in selected)),
         )
-
-    def generate_batch(self, requests: list[AnswerRequest]) -> list[LLMAnswerSchema]:
-        # Only the extractive selection call is batched. Repairs, scope checks
-        # and footnotes still use the same path as an individual answer.
-        if len(requests) > 2:
-            raise ValueError("Answer batch cannot exceed two requests")
-        if len(requests) < 2 or os.getenv('LLM_ANSWER_MODE', 'grounded') != 'extractive':
-            return super().generate_batch(requests)
-        prepared = [self._prepare_selection(item.question, item.context) for item in requests]
-        results = [LLMAnswerSchema(answerable=False, answer=None) for _ in requests]
-        active = [index for index, blocks in enumerate(prepared) if blocks]
-        if not active:
-            return results
-        payloads = [self._selection_payload(requests[i].question, prepared[i]) for i in active]
-        raw_answers = self._select_batch(payloads)
-        for index, raw in zip(active, raw_answers, strict=True):
-            results[index] = self._finish_selection(requests[index].question, prepared[index], raw)
-        return results
-
-    def _select_batch(self, payloads):
-        try:
-            return self._generate_text_batch(
-                self.SELECTION_PROMPT, payloads, max_new_tokens=192,
-                max_batch_input_tokens=4096, stage="selection",
-            )
-        except torch.OutOfMemoryError:
-            if len(payloads) < 2:
-                raise
-            logging.getLogger(__name__).warning(
-                "LLM selection batch fallback | reason=cuda_oom | size=%s", len(payloads),
-            )
-        # Outside the exception handler: the failed decoder's traceback and
-        # tensors must be released before retrying under the same GPU lock.
-        torch.cuda.empty_cache()
-        return [self._generate_text(self.SELECTION_PROMPT, payload, max_new_tokens=192)
-                for payload in payloads]
 
     def _review_selected_blocks(self, question, blocks):
         prompt = (
@@ -369,16 +319,11 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
         except (ValueError, KeyError, TypeError):
             return None
 
-    @log_execution_time("LLM query classification")
-    def rewrite_query(self, question, intent=None):
+    @log_execution_time('LLM query classification')
+    def rewrite_query(self, question):
         if is_arithmetic_question(question):
-            return "OFF_TOPIC"
-
-        label = (
-            intent
-            if intent is not None
-            else self._complete(self.INTENT_PROMPT, question)
-        )
+            return 'OFF_TOPIC'
+        label = self._complete(self.INTENT_PROMPT, question)
         if label == 'OFF_TOPIC':
             if self.classify_unanswered(question) == 'OFF_TOPIC':
                 return 'OFF_TOPIC'
@@ -405,134 +350,3 @@ OFF_TOPIC — общение, бессмыслица, развлечения, и
     def classify_unanswered(self, question):
         label = self._complete(self.FALLBACK_PROMPT, question)
         return 'OFF_TOPIC' if label == 'OFF_TOPIC' else 'NOT_FOUND'
-    def classify_queries(self, questions: list[str]) -> list[str]:
-        if not questions:
-            return []
-        if len(questions) > 2:
-            raise ValueError("Classification batch cannot exceed two questions")
-
-        labels = ["OFF_TOPIC"] * len(questions)
-        pending = [
-            index
-            for index, question in enumerate(questions)
-            if not is_arithmetic_question(question)
-        ]
-
-        if not pending:
-            return labels
-
-        texts = [questions[index] for index in pending]
-
-        if len(texts) == 1:
-            raw_labels = [self._complete(self.INTENT_PROMPT, texts[0])]
-        else:
-            raw_labels = self._classify_pair(texts)
-
-        allowed = {"WORK", "LOCAL_FACT", "OFF_TOPIC"}
-
-        for index, raw in zip(pending, raw_labels, strict=True):
-            text = raw.upper().strip(' .!"\'')
-            match = re.match(r"^(WORK|LOCAL_FACT|OFF_TOPIC)\b", text)
-            label = match.group(1) if match else None
-
-            if label not in allowed:
-                label = self._complete(
-                    self.INTENT_PROMPT,
-                    questions[index],
-                )
-
-            labels[index] = label
-
-        return labels
-
-    def _classify_pair(self, questions: list[str]) -> list[str]:
-        return self._generate_text_batch(
-            self.INTENT_PROMPT, questions, max_new_tokens=8,
-            max_batch_input_tokens=512, stage="classification",
-        )
-
-    def _generate_text_batch(self, system, questions, *, max_new_tokens,
-                             max_batch_input_tokens, stage):
-        prompts = [
-            self.tokenizer.apply_chat_template(
-                [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": question},
-                ],
-                tokenize=False,
-                add_generation_prompt=True,
-                enable_thinking=False,
-            )
-            for question in questions
-        ]
-
-        lengths = [
-            len(self.tokenizer(prompt)["input_ids"])
-            for prompt in prompts
-        ]
-
-        if len(questions) == 1 or max(lengths) > max_batch_input_tokens:
-            logging.getLogger(__name__).info(
-                "LLM batch fallback | stage=%s | reason=single_or_long_input | lengths=%s",
-                stage, lengths,
-            )
-            return [
-                self._generate_text(system, question, max_new_tokens=max_new_tokens)
-                for question in questions
-            ]
-
-        previous_padding_side = self.tokenizer.padding_side
-        previous_pad_token = self.tokenizer.pad_token
-
-        try:
-            self.tokenizer.padding_side = "left"
-
-            if self.tokenizer.pad_token_id is None:
-                if self.tokenizer.eos_token is None:
-                    raise ValueError("Tokenizer has neither PAD nor EOS token")
-                self.tokenizer.pad_token = self.tokenizer.eos_token
-
-            tokens = self.tokenizer(
-                prompts,
-                padding=True,
-                return_tensors="pt",
-            ).to(self.device)
-
-            max_time = remaining_model_time(12)
-            started = perf_counter()
-
-            with torch.inference_mode():
-                output = self.model.generate(
-                    **tokens,
-                    max_new_tokens=max_new_tokens,
-                    do_sample=False,
-                    max_time=max_time,
-                    pad_token_id=self.tokenizer.pad_token_id,
-                )
-
-            duration = perf_counter() - started
-
-            logging.getLogger(__name__).info(
-                "LLM batch | stage=%s | size=%s | input_tokens=%s "
-                "| padded_tokens=%s | duration=%.3fs",
-                stage, len(questions),
-                lengths,
-                tokens["input_ids"].shape[-1],
-                duration,
-            )
-
-            remaining_model_time()
-            if duration >= max_time:
-                raise TimeoutError("Batch decode time limit exceeded")
-
-            generated = output[:, tokens["input_ids"].shape[-1]:]
-            return [
-                text.strip()
-                for text in self.tokenizer.batch_decode(
-                    generated,
-                    skip_special_tokens=True,
-                )
-            ]
-        finally:
-            self.tokenizer.padding_side = previous_padding_side
-            self.tokenizer.pad_token = previous_pad_token

@@ -53,15 +53,3 @@ class QwenEmbeddingProvider(EmbeddingProvider):
         )
 
         return embeddings.tolist()
-
-    def embed_queries(self, messages: list[str]) -> list[list[float]]:
-        if not messages: return []
-
-        embeddings = self.model.encode(
-            messages,
-            prompt_name='query',
-            batch_size=2,
-            show_progress_bar=False,
-        )
-        return embeddings.tolist()
-

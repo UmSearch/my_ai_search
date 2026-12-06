@@ -5,11 +5,10 @@ import asyncio
 import re
 from time import perf_counter
 
-from src.ai.llm.base import AnswerRequest, LLMProvider
+from src.ai.llm.base import LLMProvider
 from src.ai.evidence import collect_evidence, compatible_title, serialize_evidence
 from src.ai.reranking.base import RerankerProvider
 from src.core.logging import log_execution_time
-from src.schemas.llm import LLMAnswerSchema
 from src.schemas.rag import (
     RAGChunkSourceSchema,
     RAGResultSchema,
@@ -19,9 +18,7 @@ from src.schemas.rag import (
 from src.services.base import BaseService
 from src.services.vector_search import VectorSearchService
 from src.utils.db import DBManager
-from src.core.batching import AsyncBatcher
-from src.core.logging import request_id_context
-from src.middleware.ai_capacity import remaining_model_time
+
 
 logger = logging.getLogger(__name__)
 
@@ -33,15 +30,11 @@ class RAGService(BaseService):
         search_service: VectorSearchService,
         llm: LLMProvider,
         reranker: RerankerProvider,
-        classification_batcher: AsyncBatcher[str, str | None] | None = None,
-        answer_batcher: AsyncBatcher[AnswerRequest, LLMAnswerSchema] | None = None,
     ):
         super().__init__(db)
         self.vector_search = search_service
         self.llm = llm
         self.reranker = reranker
-        self.classification_batcher = classification_batcher
-        self.answer_batcher = answer_batcher
 
     @log_execution_time("RAG")
     async def answer(
@@ -67,19 +60,9 @@ class RAGService(BaseService):
     ) -> RAGResultSchema:
         started = perf_counter()
 
-        intent = None
-
-        if self.classification_batcher is not None:
-            intent = await self.classification_batcher.submit(
-                question,
-                timeout=remaining_model_time(),
-                request_id=request_id_context.get(),
-            )
-
         search_query = await run_model(
             self.llm.rewrite_query,
             question,
-            intent=intent,
         )
 
         logger.info(
@@ -322,14 +305,12 @@ class RAGService(BaseService):
         logger.info("RAG evidence | passages=%s | duration=%.2fs", len(passages), perf_counter() - started)
         started = perf_counter()
 
-        if self.answer_batcher is None:
-            answer_llm = await run_model(self.llm.generate, question, search_query, context)
-        else:
-            answer_llm = await self.answer_batcher.submit(
-                AnswerRequest(question, search_query, context),
-                timeout=remaining_model_time(),
-                request_id=request_id_context.get(),
-            )
+        answer_llm = await run_model(
+            self.llm.generate,
+            question,
+            search_query,
+            context,
+        )
 
         logger.info(
             "RAG generation | duration=%.2fs",
