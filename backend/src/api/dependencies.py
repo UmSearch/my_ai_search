@@ -67,7 +67,7 @@ def get_rag_service(
     models = getattr(request.app.state, "models", {})
     if models.get("status") != "ready":
         return None
-    vector_search = VectorSearchService(db, models["embedding"])
+    vector_search = VectorSearchService(db, models["embedding"], embedding_batcher=request.app.state.embedding_batcher)
     return RAGService(db, vector_search, models["llm"], models["reranker"])
 
 

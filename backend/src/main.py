@@ -25,23 +25,71 @@ logging.basicConfig(level=logging.INFO)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from src.api.dependencies import (
-        get_embedding_provider, get_llm_provider, get_reranker_provider,
+        get_embedding_provider,
+        get_llm_provider,
+        get_reranker_provider,
     )
-    app.state.models = {"status": "loading" if settings.LOAD_SEARCH_MODELS else "disabled"}
+    from src.core.batching import AsyncBatcher
+    from src.middleware.ai_capacity import run_model
+
+    app.state.models = {
+        "status": "loading" if settings.LOAD_SEARCH_MODELS else "disabled"
+    }
+
+    async def embed_batch(messages: list[str]) -> list[list[float]]:
+        models = app.state.models
+        if models.get("status") != "ready":
+            raise RuntimeError("Search models are not ready")
+
+        return await run_model(
+            models["embedding"].embed_queries,
+            messages,
+            resource="cpu",
+        )
+
+    app.state.embedding_batcher = AsyncBatcher(
+        embed_batch,
+        max_batch_size=2,
+        max_queue_size=16,
+        batch_window=0.03,
+    )
+    app.state.embedding_batcher.start()
+
     def prepare():
         try:
-            for load in (get_llm_provider, get_reranker_provider, get_embedding_provider):
+            for load in (
+                get_llm_provider,
+                get_reranker_provider,
+                get_embedding_provider,
+            ):
                 app.state.models["stage"] = load.__name__.removeprefix("get_")
                 load()
-            app.state.models.update(status="ready", llm=get_llm_provider(), embedding=get_embedding_provider(), reranker=get_reranker_provider())
+
+            app.state.models.update(
+                status="ready",
+                llm=get_llm_provider(),
+                embedding=get_embedding_provider(),
+                reranker=get_reranker_provider(),
+            )
             app.state.models.pop("stage", None)
             logger.info("Search models ready")
         except Exception:
             app.state.models["status"] = "failed"
-            logger.exception("Model initialization failed; support remains available")
+            logger.exception(
+                "Model initialization failed; support remains available"
+            )
+
     if settings.LOAD_SEARCH_MODELS:
-        threading.Thread(target=prepare, daemon=True, name="model-loader").start()
-    yield
+        threading.Thread(
+            target=prepare,
+            daemon=True,
+            name="model-loader",
+        ).start()
+
+    try:
+        yield
+    finally:
+        await app.state.embedding_batcher.close()
 
 setup_logging()
 logger = logging.getLogger(__name__)
