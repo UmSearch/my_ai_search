@@ -21,6 +21,7 @@ class DocumentAddSchema(BaseModel):
     software_version: str | None = None
     page_number: int | None = Field(default=None, ge=1)
     images: list[DocumentImage] = Field(default_factory=list)
+    catalog_data: dict = Field(default_factory=dict)
 class DocumentSchema(DocumentAddSchema):
     is_archived: bool = False
     id: UUID
