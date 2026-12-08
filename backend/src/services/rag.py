@@ -30,17 +30,21 @@ class RAGService(BaseService):
         search_service: VectorSearchService,
         llm: LLMProvider,
         reranker: RerankerProvider,
+        knowledge_domain: str = "cashdesk",
     ):
         super().__init__(db)
         self.vector_search = search_service
         self.llm = llm
         self.reranker = reranker
+        self.knowledge_domain = knowledge_domain
 
     @log_execution_time("RAG")
     async def answer(
         self, question: str, candidate_k: int = 40, lexical_k: int = 20,
         top_k: int = 8, threshold: float = 0.03,
     ) -> RAGResultSchema:
+        if self.knowledge_domain == "lavr" and threshold == 0.03:
+            threshold = 0.0
         token = model_deadline.set(perf_counter() + settings.RAG_MODEL_BUDGET_SECONDS)
         try:
             return await asyncio.wait_for(
@@ -60,10 +64,13 @@ class RAGService(BaseService):
     ) -> RAGResultSchema:
         started = perf_counter()
 
-        search_query = await run_model(
-            self.llm.rewrite_query,
-            question,
-        )
+        if self.knowledge_domain == "lavr":
+            search_query = question
+        else:
+            search_query = await run_model(
+                self.llm.rewrite_query,
+                question,
+            )
 
         logger.info(
             "RAG rewrite | duration=%.2fs",
@@ -106,6 +113,7 @@ class RAGService(BaseService):
         original_lexical = await self.db.document_chunks.search_lexical(
             question,
             lexical_k,
+            knowledge_domain=self.knowledge_domain,
         )
 
         if same_query:
@@ -114,11 +122,16 @@ class RAGService(BaseService):
             rewritten_lexical = await self.db.document_chunks.search_lexical(
                 search_query,
                 lexical_k,
+                knowledge_domain=self.knowledge_domain,
             )
 
         definition_pattern = self._definition_pattern(question)
         definition_candidates = (
-            await self.db.document_chunks.search_headings(definition_pattern, top_k=10)
+            await self.db.document_chunks.search_headings(
+                definition_pattern,
+                top_k=10,
+                knowledge_domain=self.knowledge_domain,
+            )
             if definition_pattern else []
         )
 
@@ -180,7 +193,8 @@ class RAGService(BaseService):
 
         chunks_with_scores = sorted(
             ((chunk, score) for chunk, score in zip(documents, scores, strict=True)
-             if compatible_title(chunk.document_title, question)),
+             if self.knowledge_domain == "lavr"
+             or compatible_title(chunk.document_title, question)),
             key=lambda item: item[1],
             reverse=True,
         )
@@ -292,7 +306,11 @@ class RAGService(BaseService):
 
         started = perf_counter()
 
-        passages = collect_evidence(context, question)
+        passages = collect_evidence(
+            context,
+            question,
+            allow_incompatible_titles=self.knowledge_domain == "lavr",
+        )
         if not passages:
             return await self._unanswered(question, confidence=confidence)
         passage_scores = await run_model(

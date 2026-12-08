@@ -1,4 +1,5 @@
 """Import the public LAVR product XML export without crawling product pages."""
+import asyncio
 import hashlib
 import json
 from decimal import Decimal, InvalidOperation
@@ -79,9 +80,18 @@ class LavrCatalogSource:
     async def fetch(self, url: str = LAVR_EXPORT_URL) -> list[DocumentAddSchema]:
         url = self.validate_url(url)
         async with httpx.AsyncClient(
-            timeout=60, follow_redirects=False, transport=self.transport
+            timeout=httpx.Timeout(120.0, connect=120.0),
+            follow_redirects=False,
+            transport=self.transport,
         ) as client:
-            response = await client.get(url)
+            for attempt in range(3):
+                try:
+                    response = await client.get(url)
+                    break
+                except httpx.RequestError:
+                    if attempt == 2:
+                        raise
+                    await asyncio.sleep(2**attempt)
             if response.is_redirect:
                 raise ValueError("The LAVR export must not redirect")
             response.raise_for_status()
@@ -182,6 +192,7 @@ class LavrCatalogSource:
             json.dumps(catalog_data, ensure_ascii=False, sort_keys=True).encode()
         ).hexdigest()
         return DocumentAddSchema(
+            knowledge_domain="lavr",
             source_type="lavr_xml",
             source_url=document_url,
             title=f"{name} / {article}",

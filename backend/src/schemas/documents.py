@@ -1,5 +1,6 @@
 from datetime import datetime
 from uuid import UUID
+from typing import Literal
 from pydantic import BaseModel, Field
 
 
@@ -11,6 +12,7 @@ class DocumentImage(BaseModel):
     position: int = Field(default=0, ge=0)
 
 class DocumentAddSchema(BaseModel):
+    knowledge_domain: Literal["cashdesk", "lavr"] = "cashdesk"
     source_type: str
     source_url: str
     title: str

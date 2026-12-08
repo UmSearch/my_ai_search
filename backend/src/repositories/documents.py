@@ -19,7 +19,8 @@ class DocumentRepository(BaseRepository):
             "equipment_models", "software_version", "page_number",
         )
         query = select(*(getattr(self.model, name) for name in fields)).where(
-            self.model.is_archived.is_(False)
+            self.model.is_archived.is_(False),
+            self.model.knowledge_domain == "cashdesk",
         )
         rows = await self._execute(query)
         return [dict(row) for row in rows.mappings().all()]

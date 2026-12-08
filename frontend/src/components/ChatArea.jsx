@@ -298,11 +298,6 @@ export default function ChatArea({
 
   return (
     <div className="chat-area">
-      <aside className="knowledge-banner" aria-label="База знаний">
-        <strong>Спросите о Вики Принт, Пирит или АТОЛ</strong>
-        <a href="https://help.dreamkas.ru/kb/viki-printy/" target="_blank" rel="noopener noreferrer">Инструкции Вики Принт ↗</a>
-      </aside>
-
       <div
         className="chat-messages"
         ref={messagesRef}
@@ -325,11 +320,8 @@ export default function ChatArea({
               </strong>
 
               <span>
-                Например: как заправить чековую ленту в Пирит 2Ф?
+                Например: для чего нужна промывка двигателя LAVR?
               </span>
-              <button className="diagnosis-start" onClick={() => onSend("Диагностика")}>
-                Помочь с неисправностью
-              </button>
 
             </div>
           ) : (

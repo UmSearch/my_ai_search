@@ -92,12 +92,17 @@ def _units(body):
     return result
 
 
-def collect_evidence(context, question, max_section_chars=4500):
+def collect_evidence(
+    context,
+    question,
+    max_section_chars=4500,
+    allow_incompatible_titles=False,
+):
     passages = []
     for block in context.split('\n\n---\n\n'):
         title, _, body = block.partition('\n')
         title = title.removeprefix('Документ: ').strip()
-        if not compatible_title(title, question):
+        if not allow_incompatible_titles and not compatible_title(title, question):
             continue
         units = _units(body)
         if len(body) <= 3500 and '[… ]' not in body and 'Раздел документа:' not in body:

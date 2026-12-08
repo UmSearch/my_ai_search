@@ -10,6 +10,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 class DocumentORM(Base):
     __tablename__ = "documents"
     is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    knowledge_domain: Mapped[str] = mapped_column(
+        String(50), nullable=False, server_default=text("'cashdesk'")
+    )
     source_type: Mapped[str] = mapped_column(String(50), nullable=False)
     source_url: Mapped[str] = mapped_column(Text(), nullable=False)
     title: Mapped[str] = mapped_column(String(512), nullable=False)

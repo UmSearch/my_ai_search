@@ -25,10 +25,12 @@ class ChatService(BaseService):
         db: DBManager,
         rag_service: RAGService,
         escalation_service: EscalationService,
+        enable_diagnosis: bool = True,
     ):
         super().__init__(db)
         self.rag_service = rag_service
         self.escalation_service = escalation_service
+        self.enable_diagnosis = enable_diagnosis
 
     async def send_message(self, data: ChatRequest, user=None) -> ChatResponse:
         stored = await ConversationService(self.db).accessible_state(
@@ -46,7 +48,9 @@ class ChatService(BaseService):
                 return ChatResponse.model_validate({**meta["reply"], "message_id": entry.id})
         state = stored.get("diagnosis", {})
         active = state and state.get("_phase") not in {"resolved", "cancelled", "ticket_created"}
-        if active or data.choice_id or conversation_diagnosis.is_problem(data.message):
+        if self.enable_diagnosis and (
+            active or data.choice_id or conversation_diagnosis.is_problem(data.message)
+        ):
             async def escalate():
                 return await self.escalation_service.escalate(
                     data.conversation_id, state.get("problem", data.message),

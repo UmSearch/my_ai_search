@@ -61,14 +61,24 @@ def get_reranker_provider():
 rerankerDep = Annotated[RerankerProvider, Depends(get_reranker_provider)]
 
 
-def get_rag_service(
-    db: DBDep, request: Request
-):
+def _build_rag_service(db, request, knowledge_domain: str):
     models = getattr(request.app.state, "models", {})
     if models.get("status") != "ready":
         return None
-    vector_search = VectorSearchService(db, models["embedding"])
-    return RAGService(db, vector_search, models["llm"], models["reranker"])
+    vector_search = VectorSearchService(
+        db, models["embedding"], knowledge_domain=knowledge_domain
+    )
+    return RAGService(
+        db,
+        vector_search,
+        models["llm"],
+        models["reranker"],
+        knowledge_domain=knowledge_domain,
+    )
+
+
+def get_rag_service(db: DBDep, request: Request):
+    return _build_rag_service(db, request, "cashdesk")
 
 
 rag_serviceDep = Annotated[RAGService, Depends(get_rag_service)]
@@ -105,6 +115,26 @@ def get_chat_service(
 
 
 ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]
+
+
+def get_lavr_rag_service(db: DBDep, request: Request):
+    return _build_rag_service(db, request, "lavr")
+
+
+lavr_rag_serviceDep = Annotated[RAGService, Depends(get_lavr_rag_service)]
+
+
+def get_lavr_chat_service(
+    db: DBDep,
+    rag_service: lavr_rag_serviceDep,
+    escalation_service: EscalationServiceDep,
+):
+    return ChatService(
+        db, rag_service, escalation_service, enable_diagnosis=False
+    )
+
+
+LavrChatServiceDep = Annotated[ChatService, Depends(get_lavr_chat_service)]
 
 
 def get_conversation_service(db: DBDep):

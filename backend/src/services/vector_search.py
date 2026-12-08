@@ -6,9 +6,15 @@ from src.middleware.ai_capacity import run_model
 
 class VectorSearchService(BaseService):
 
-    def __init__(self, db: DBManager | None = None, embedding: EmbeddingProvider | None =  None):
+    def __init__(
+        self,
+        db: DBManager | None = None,
+        embedding: EmbeddingProvider | None = None,
+        knowledge_domain: str = "cashdesk",
+    ):
         super().__init__(db)
         self.embedding = embedding
+        self.knowledge_domain = knowledge_domain
 
     async def search(self, query: str, top_k: int=5) ->list[VectorSearchResultSchema]:
         if top_k <= 0:
@@ -16,5 +22,7 @@ class VectorSearchService(BaseService):
 
         query_embedding = await run_model(self.embedding.embed_query, query, resource='cpu')
 
-        return await self.db.document_chunks.search_similar(query_embedding, top_k)
+        return await self.db.document_chunks.search_similar(
+            query_embedding, top_k, knowledge_domain=self.knowledge_domain
+        )
 

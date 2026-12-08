@@ -43,6 +43,7 @@ class LavrIngestionTests(unittest.IsolatedAsyncioTestCase):
         documents = await source.fetch()
         self.assertEqual(len(documents), 1)
         document = documents[0]
+        self.assertEqual(document.knowledge_domain, "lavr")
         self.assertEqual(document.source_type, "lavr_xml")
         self.assertEqual(document.catalog_data["article"], "Ln1491")
         self.assertEqual(document.catalog_data["price"], 489.0)

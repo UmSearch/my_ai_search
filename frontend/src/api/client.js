@@ -196,7 +196,7 @@ export function sendMessage(
   choiceId = null,
   requestId = undefined
 ) {
-  return request("/chat/messages", {
+  return request("/lavr/chat/messages", {
     method: "POST",
     body: JSON.stringify({
       conversation_id: conversationId,

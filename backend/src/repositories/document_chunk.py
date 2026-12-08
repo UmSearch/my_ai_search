@@ -82,6 +82,7 @@ class DocumentChunkRepository(BaseRepository):
         self,
         query_embedding: list[float],
         top_k: int,
+        knowledge_domain: str = "cashdesk",
     ) -> list[VectorSearchResultSchema]:
 
         distance = (
@@ -102,7 +103,10 @@ class DocumentChunkRepository(BaseRepository):
                 self.model.document_id
                 == DocumentORM.id,
             )
-            .where(self.model.is_active.is_(True))
+            .where(
+                self.model.is_active.is_(True),
+                DocumentORM.knowledge_domain == knowledge_domain,
+            )
             .order_by(distance)
             .limit(top_k)
         )
@@ -173,6 +177,7 @@ class DocumentChunkRepository(BaseRepository):
         self,
         query_text: str,
         top_k: int = 20,
+        knowledge_domain: str = "cashdesk",
     ) -> list[VectorSearchResultSchema]:
 
         terms = self._extract_lexical_terms(
@@ -315,7 +320,10 @@ class DocumentChunkRepository(BaseRepository):
                 self.model.document_id
                 == DocumentORM.id,
             )
-            .where(self.model.is_active.is_(True))
+            .where(
+                self.model.is_active.is_(True),
+                DocumentORM.knowledge_domain == knowledge_domain,
+            )
             .where(
                 or_(*conditions)
             )
@@ -433,11 +441,20 @@ class DocumentChunkRepository(BaseRepository):
             for document_id, index in positions
         }
 
-    async def search_headings(self, pattern: str, top_k: int = 10) -> list[VectorSearchResultSchema]:
+    async def search_headings(
+        self,
+        pattern: str,
+        top_k: int = 10,
+        knowledge_domain: str = "cashdesk",
+    ) -> list[VectorSearchResultSchema]:
         query = (
             select(self.model, DocumentORM.title, DocumentORM.source_url)
             .join(DocumentORM, self.model.document_id == DocumentORM.id)
-            .where(self.model.is_active.is_(True), self.model.content.op("~")(pattern))
+            .where(
+                self.model.is_active.is_(True),
+                DocumentORM.knowledge_domain == knowledge_domain,
+                self.model.content.op("~")(pattern),
+            )
             .order_by(self.model.document_id, self.model.chunk_index)
             .limit(top_k)
         )

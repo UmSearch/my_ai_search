@@ -17,7 +17,6 @@ import {
 } from "./api/client";
 
 import "./styles.css";
-import SupportWorkspace from "./components/SupportWorkspace";
 
 function loadJson(key, fallback) {
   try {
@@ -90,7 +89,6 @@ function mergeMessagesWithMeta(
 
 
 export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logoutError }) {
-  const [supportOpen, setSupportOpen] = useState(false);
   const scope = `:${knowledgeSpace}${user ? `:user-${user.id}` : ""}`;
   const CONVERSATIONS_STORAGE_KEY = `ai-search-conversations-v4${scope}`;
   const ACTIVE_CONVERSATION_STORAGE_KEY = `ai-search-active-conversation-v4${scope}`;
@@ -683,9 +681,6 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
   return (
     <div className="app-shell">
-      {!isMobile && <button className="support-launch" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>}
-      {supportOpen && user && <SupportWorkspace user={user} onClose={() => setSupportOpen(false)} />}
-
       <Sidebar
         onAdmin={() => { setMobilePanel(null); onAdmin?.(); }}
         user={user}
@@ -746,7 +741,6 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
           <header className="mobile-toolbar">
             <button type="button" aria-label="Открыть историю диалогов" aria-controls="history-panel" aria-expanded={mobilePanel === "history"} onClick={() => setMobilePanel("history")}>☰</button>
             <strong>Умный поиск</strong>
-            <button type="button" className="mobile-details-button" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>
             <button type="button" className="mobile-details-button" aria-controls="details-panel" aria-expanded={mobilePanel === "details"} onClick={() => setMobilePanel("details")}>Источники</button>
           </header>
 
