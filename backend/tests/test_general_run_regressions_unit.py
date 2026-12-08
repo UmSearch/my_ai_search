@@ -70,11 +70,22 @@ class EvidenceRegressionTests(unittest.TestCase):
 
 class ModelBudgetTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.lock_patch = patch.object(capacity, '_model_lock', asyncio.Lock())
-        self.lock_patch.start()
+        for name in ('_gpu_lock', '_cpu_lock'):
+            lock_patch = patch.object(capacity, name, asyncio.Lock())
+            lock_patch.start()
+            self.addCleanup(lock_patch.stop)
 
-    async def asyncTearDown(self):
-        self.lock_patch.stop()
+    async def test_cpu_and_gpu_have_independent_locks(self):
+        async with capacity._gpu_lock:
+            self.assertEqual(
+                await asyncio.wait_for(capacity.run_model(lambda: 'cpu', resource='cpu'), .5),
+                'cpu',
+            )
+        async with capacity._cpu_lock:
+            self.assertEqual(
+                await asyncio.wait_for(capacity.run_model(lambda: 'gpu', resource='gpu'), .5),
+                'gpu',
+            )
 
     async def test_timeout_returns_promptly_and_holds_lock_until_worker_finishes(self):
         release, entered = threading.Event(), threading.Event()
@@ -89,7 +100,7 @@ class ModelBudgetTests(unittest.IsolatedAsyncioTestCase):
                 await capacity.run_model(slow)
             self.assertLess(perf_counter() - start, .3)
             self.assertTrue(entered.is_set())
-            self.assertTrue(capacity._model_lock.locked())
+            self.assertTrue(capacity._gpu_lock.locked())
             queued = Mock()
             capacity.model_deadline.set(perf_counter() + .02)
             with self.assertRaises(TimeoutError):
@@ -99,7 +110,7 @@ class ModelBudgetTests(unittest.IsolatedAsyncioTestCase):
             capacity.model_deadline.reset(token)
             release.set()
             await asyncio.gather(*list(capacity._rag_jobs), return_exceptions=True)
-        self.assertFalse(capacity._model_lock.locked())
+        self.assertFalse(capacity._gpu_lock.locked())
         self.assertEqual(await capacity.run_model(lambda: 'healthy'), 'healthy')
 
     async def test_rag_budget_propagates_and_is_reset_on_failure(self):
@@ -107,7 +118,7 @@ class ModelBudgetTests(unittest.IsolatedAsyncioTestCase):
         service = RAGService(None, SimpleNamespace(search=AsyncMock(return_value=[])), llm, None)
         with patch('src.services.rag.settings.RAG_MODEL_BUDGET_SECONDS', .02):
             # A held GPU lock simulates a slow fallback from a preceding request.
-            async with capacity._model_lock:
+            async with capacity._gpu_lock:
                 with self.assertRaises(TimeoutError):
                     await service.answer('Что делать, если разряжена батарея Пирит?')
         await asyncio.gather(*list(capacity._rag_jobs), return_exceptions=True)
