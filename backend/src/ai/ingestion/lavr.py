@@ -86,7 +86,7 @@ class LavrCatalogSource:
                 raise ValueError("The LAVR export must not redirect")
             response.raise_for_status()
             content_type = response.headers.get("content-type", "").lower()
-            if "xml" not in content_type and "text" not in content_type:
+            if all(token not in content_type for token in ("xml", "text", "octet-stream")):
                 raise ValueError("Expected an XML LAVR export")
             if len(response.content) > self.max_bytes:
                 raise ValueError("The LAVR export is too large")
@@ -95,6 +95,11 @@ class LavrCatalogSource:
     def parse(self, payload: bytes, source_url: str = LAVR_EXPORT_URL) -> list[DocumentAddSchema]:
         self.validate_url(source_url)
         root = ET.fromstring(payload)
+        categories = {
+            category.get("id", ""): _text(category)
+            for category in root.iter()
+            if _local_name(category.tag) == "category" and category.get("id")
+        }
         product_nodes = [
             node for node in root.iter()
             if _local_name(node.tag) in {"offer", "product", "item"}
@@ -105,7 +110,7 @@ class LavrCatalogSource:
 
         documents = []
         for position, node in enumerate(product_nodes):
-            document = self._document_from_node(node, position, source_url)
+            document = self._document_from_node(node, position, source_url, categories)
             if document is not None:
                 documents.append(document)
         if not documents:
@@ -113,7 +118,7 @@ class LavrCatalogSource:
         return documents
 
     def _document_from_node(
-        self, node: ET.Element, position: int, source_url: str
+        self, node: ET.Element, position: int, source_url: str, categories: dict[str, str]
     ) -> DocumentAddSchema | None:
         name = _first_text(node, ("name", "title", "product_name", "model"))
         article = _first_text(node, ("article", "sku", "vendorcode", "vendor_code", "code"))
@@ -122,6 +127,9 @@ class LavrCatalogSource:
             return None
 
         category = _first_text(node, ("category", "category_name", "section", "group"))
+        if not category:
+            category_id = _first_text(node, ("categoryid", "category_id"))
+            category = categories.get(category_id, "")
         description = _first_text(node, ("description", "annotation", "short_description", "full_description"))
         instructions = _all_text(node, ("instruction", "instructions", "application", "usage", "how_to_use"))
         precautions = _all_text(node, ("precaution", "precautions", "safety", "warning", "warnings"))
@@ -135,7 +143,7 @@ class LavrCatalogSource:
                 characteristics[label] = value
 
         price_text = _first_text(node, ("price", "price_retail", "retail_price"))
-        currency = _first_text(node, ("currency", "currency_id")) or node.get("currency", "")
+        currency = _first_text(node, ("currency", "currency_id", "currencyid")) or node.get("currency", "")
         image_urls = _all_text(node, ("picture", "image", "image_url", "photo"))
         images = [
             DocumentImage(source_url=image, caption=name, position=index)
