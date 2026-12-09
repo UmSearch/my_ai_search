@@ -74,8 +74,7 @@ class CrossEncoderRerankerProvider(RerankerProvider):
 
             return [float(score) for score in scores]
         finally:
-            if self.device == "cuda":
-                torch.cuda.empty_cache()
+            ...
 
             logger.info(
                 "Reranker finished | device=%s | pairs=%s | duration=%.2fs",

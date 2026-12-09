@@ -1,26 +1,34 @@
+from contextvars import ContextVar
 import inspect
 import logging
 from functools import wraps
 from time import perf_counter
 
 
-LOG_FORMAT = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
 
+LOG_FORMAT = "%(asctime)s | %(levelname)s | %(name)s | request_id=%(request_id)s | %(message)s"
 
+request_id_context = ContextVar('request_id', default='-')
+
+class RequestIdFilter(logging.Filter):
+    def filter(self, record):
+        record.request_id = request_id_context.get()
+        return True
 def setup_logging():
     logging.basicConfig(
         level=logging.INFO,
         format=LOG_FORMAT,
-        force=True
+        force=True,
     )
 
     # Эти библиотеки могут писать полный URL запроса.
     # Для VK это особенно опасно из-за access_token.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
-
     # Шум от transformers немного уменьшаем.
     logging.getLogger("transformers").setLevel(logging.WARNING)
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(RequestIdFilter())
 
 
 def log_execution_time(name: str):

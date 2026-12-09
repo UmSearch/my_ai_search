@@ -12,7 +12,7 @@ from src.exceptions import (
     RAGProcessingHTTPException,
 )
 from src.api.dependencies import ChatServiceDep
-
+from src.core.logging import request_id_context
 chat_router = APIRouter(
     prefix="/chat/messages", dependencies=[Depends(check_optional_session)]
 )
@@ -22,6 +22,7 @@ chat_router = APIRouter(
 async def send_message(
     chat_service: ChatServiceDep, request: ChatRequest, http_request: Request
 ) -> ChatResponse:
+    context_token = request_id_context.set(str(request.request_id))
     try:
         token = http_request.cookies.get("access_token")
         user = await get_current_user_data(chat_service.db, token) if token else None
@@ -34,3 +35,5 @@ async def send_message(
         raise ChatRequestConflictHTTPException from error
     except AIServiceUnavailableException as error:
         raise AIServiceUnavailableHTTPException from error
+    finally:
+        request_id_context.reset(context_token)
