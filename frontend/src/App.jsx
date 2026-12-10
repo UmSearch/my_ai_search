@@ -11,6 +11,7 @@ import ChatArea from "./components/ChatArea";
 import DetailsPanel from "./components/DetailsPanel";
 
 import {
+  adminRequest,
   createConversation as createConversationRequest,
   getMessageHistory,
   getMyEscalations,
@@ -96,6 +97,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
   const [resolvedTicketsCount, setResolvedTicketsCount] = useState(0);
   const [replyBanner, setReplyBanner] = useState("");
   const prevResolvedRef = useRef(null);
+  const [staffTicketsCount, setStaffTicketsCount] = useState(0);
   const isStaff = ["admin", "it"].includes(user?.role);
   const isKassir = Boolean(user) && !isStaff;
   const [kassirTickets, setKassirTickets] = useState([]);
@@ -195,6 +197,19 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
       document.documentElement.style.removeProperty("--mobile-top");
     };
   }, [isMobile]);
+
+    useEffect(() => {
+    if (!isStaff) return;
+    let active = true;
+    const loadCount = () => {
+      adminRequest("notifications/summary")
+        .then((data) => { if (active) setStaffTicketsCount(data.total_open || 0); })
+        .catch(() => {});
+    };
+    loadCount();
+    const timer = setInterval(loadCount, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, [isStaff]);
 
   useEffect(() => {
     if (!mobilePanelOpen) return;
@@ -741,13 +756,14 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
     return (
     <div className="app-shell">
-      {!isMobile && !isKassir && <button className="support-launch" onClick={() => { if (!user) return onLogin(); setSupportInitialView("diagnosis"); setSupportOpen(true); }}>Техподдержка</button>}
+      {!isMobile && !isKassir && user?.role !== "it" && <button className="support-launch" onClick={() => { if (!user) return onLogin(); setSupportInitialView("diagnosis"); setSupportOpen(true); }}>Техподдержка</button>}
       {supportOpen && user && !isKassir && <SupportWorkspace user={user} initialView={supportInitialView} onClose={() => setSupportOpen(false)} />}
 
       <Sidebar
         onAdmin={() => { setMobilePanel(null); onAdmin?.(); }}
         onOpenTickets={() => { setMobilePanel(null); workspaceActionsRef.current?.openMine(); }}
         resolvedCount={resolvedTicketsCount}
+        staffTicketsCount={staffTicketsCount}
         isKassir={isKassir}
         kassirTickets={kassirTickets}
         activeTicketId={activeTicketId}
@@ -844,6 +860,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
         ) : (
           <ChatArea
             key={activeConversationId || "new"}
+            user={user}
             messages={messages}
             sending={sending}
             loading={loadingMessages}
@@ -890,6 +907,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
           <DetailsPanel
             mobile={isMobile}
             onClose={() => setMobilePanel(null)}
+            user={user}
             open={
               isMobile ? mobilePanel === "details" : detailsOpen
             }

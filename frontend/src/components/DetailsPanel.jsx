@@ -284,6 +284,7 @@ export default function DetailsPanel({
   onTogglePin,
   messages,
   onSelectHistoryMessage,
+  user,
 }) {
   const [sections, setSections] =
     useState({
@@ -388,7 +389,7 @@ export default function DetailsPanel({
 
 
         <Section
-          title="Источники"
+          title={user?.role === "it" ? "Документы" : "Источники"}
           count={sources.length}
 
           open={
@@ -470,66 +471,66 @@ export default function DetailsPanel({
 
         </Section>
 
+        {user?.role !== "it" && (
+          <Section
+            title="Эскалации"
+            count={escalations.length}
 
-        <Section
-          title="Эскалации"
-          count={escalations.length}
+            open={
+              sections.escalations
+            }
 
-          open={
-            sections.escalations
-          }
+            onToggle={() =>
+              toggle(
+                "escalations"
+              )
+            }
+          >
 
-          onToggle={() =>
-            toggle(
-              "escalations"
-            )
-          }
-        >
+            {escalations.length === 0 ? (
+              <div className="details-empty">
+                Эскалаций нет.
+              </div>
+            ) : (
+              <div className="escalation-list">
 
-          {escalations.length === 0 ? (
-            <div className="details-empty">
-              Эскалаций нет.
-            </div>
-          ) : (
-            <div className="escalation-list">
+                {escalations.map(
+                  (item) => (
+                    <button
+                      key={item.id}
 
-              {escalations.map(
-                (item) => (
-                  <button
-                    key={item.id}
+                      type="button"
 
-                    type="button"
+                      className="escalation-row"
 
-                    className="escalation-row"
-
-                    onClick={() => {
-                      if (
-                        item.questionId
-                      ) {
-                        onSelectHistoryMessage(
+                      onClick={() => {
+                        if (
                           item.questionId
-                        );
-                      }
-                    }}
-                  >
+                        ) {
+                          onSelectHistoryMessage(
+                            item.questionId
+                          );
+                        }
+                      }}
+                    >
 
-                    <span>
-                      Передано специалистам
-                    </span>
+                      <span>
+                        Передано специалистам
+                      </span>
 
-                    <strong>
-                      {item.question}
-                    </strong>
+                      <strong>
+                        {item.question}
+                      </strong>
 
-                  </button>
-                )
-              )}
+                    </button>
+                  )
+                )}
 
-            </div>
-          )}
+              </div>
+            )}
 
-        </Section>
-
+          </Section>
+        )}
 
       </div>
 

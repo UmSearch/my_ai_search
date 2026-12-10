@@ -31,7 +31,7 @@
     и не менять внешний вид.
   */
   --details-panel-width: 350px;
-  --details-reserved-width: 365px;
+  --details-reserved-width: 350px;
 }
 
 .diagnosis-start, .chat-thread .support-choices button {

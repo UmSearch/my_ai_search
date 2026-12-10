@@ -34,7 +34,7 @@ export function SafeLink({ url }) {
 export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutError }) {
   const isAdmin = user?.role === "admin";
   const visibleSections = useMemo(
-    () => Object.entries(SECTIONS).filter(([key]) => isAdmin || ["escalations", "unanswered"].includes(key)),
+    () => Object.entries(SECTIONS).filter(([key]) => isAdmin || key === "escalations"),
     [isAdmin]
   );
   const [section, setSection] = useState(isAdmin ? "documents" : "escalations");

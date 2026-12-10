@@ -69,6 +69,7 @@ export default function Sidebar({
   isKassir = false,
   kassirTickets = [],
   activeTicketId = null,
+  staffTicketsCount = 0,
   kassirStatus = {},
   onSelectTicket,
   onKassirAction,
@@ -237,6 +238,23 @@ export default function Sidebar({
             </div>
           </button>
 
+          {["admin", "it"].includes(user?.role) && (
+            <button
+              type="button"
+              className="kassir-all-btn"
+              onClick={onAdmin}
+              title={user.role === "it" ? "Открыть мои заявки" : "Администрирование"}
+            >
+              <span>{user.role === "it" ? "📋 Мои заявки" : "⚙ Администрирование"}</span>
+              {staffTicketsCount > 0 && (
+                <span className="kassir-all-btn__count">
+                  <span className="kassir-dot" />
+                  {staffTicketsCount}
+                </span>
+              )}
+            </button>
+          )}
+
           <div className="sidebar-heading">
             <h2>Диалоги</h2>
             <button type="button" className="new-chat-button" onClick={onNewConversation} title="Новый диалог">+</button>
@@ -267,11 +285,6 @@ export default function Sidebar({
         </>
       )}
 
-      {["admin", "it"].includes(user?.role) && (
-        <button className="admin-entry" type="button" onClick={onAdmin} title={user.role === "it" ? "Рабочая панель специалиста" : "Администрирование"}>
-          ⚙ <span>{user.role === "it" ? "Заявки и вопросы" : "Администрирование"}</span>
-        </button>
-      )}
       <div className="sidebar-account">
         <div className="sidebar-account__identity">
           <span className="sidebar-account__avatar" aria-hidden="true">{user ? user.email.charAt(0).toUpperCase() : "○"}</span>

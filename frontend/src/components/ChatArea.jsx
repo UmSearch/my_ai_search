@@ -146,6 +146,7 @@ export default function ChatArea({
   onSend,
   scrollTargetId,
   onScrollTargetHandled,
+  user,
 }) {
   const [value, setValue] = useState("");
   const [copiedMessageId, setCopiedMessageId] = useState(null);
@@ -327,9 +328,11 @@ export default function ChatArea({
               <span>
                 Например: как заправить чековую ленту в Пирит 2Ф?
               </span>
-              <button className="diagnosis-start" onClick={() => onSend("Диагностика")}>
-                Помочь с неисправностью
-              </button>
+              {user?.role !== "it" && (
+                <button className="diagnosis-start" onClick={() => onSend("Диагностика")}>
+                  Помочь с неисправностью
+                </button>
+              )}
 
             </div>
           ) : (
