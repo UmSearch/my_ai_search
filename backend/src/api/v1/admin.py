@@ -1,6 +1,6 @@
 from uuid import UUID
 from typing import Literal
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from src.api.dependencies import AdminIdDep, StaffIdDep, AdminServiceDep
 from src.schemas.admin import (
     Page,
@@ -35,6 +35,7 @@ from src.exceptions import (
     DocumentIndexingHTTPException,
     NotificationRetryException,
     NotificationRetryHTTPException,
+    UserNotFoundException,
 )
 
 admin_router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -374,5 +375,30 @@ async def resolve_unanswered_cluster(staff_id: StaffIdDep, service: AdminService
 async def get_notifications_summary(staff_id: StaffIdDep, service: AdminServiceDep):
     try:
         return await service.get_notifications_summary()
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+
+@admin_router.get("/analytics/dashboard")
+async def get_analytics_dashboard(
+    admin_id: AdminIdDep,
+    service: AdminServiceDep,
+    days: int = Query(default=30, ge=1, le=365),
+):
+    try:
+        return await service.get_analytics_dashboard(days)
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+
+
+@admin_router.post("/users/{user_id}/reset-password")
+async def reset_user_password(
+    user_id: int,
+    admin_id: AdminIdDep,
+    service: AdminServiceDep,
+):
+    try:
+        return await service.reset_user_password(user_id)
+    except UserNotFoundException:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error

@@ -13,15 +13,14 @@ export default function SessionApp() {
 
   useEffect(() => {
     let active = true;
-    getCurrentUser().then((current) => {
+        getCurrentUser().then((current) => {
       if (!active) return;
       if (current?.id && current?.email) {
         setUser(current);
-        setView("chat");
+        setView(current.role === "admin" ? "admin" : "chat");
       } else setView("auth");
-    }).catch((error) => {
+    }).catch(() => {
       if (!active) return;
-      if (error.status !== 401) setNotice(authErrorMessage(error));
       setView("auth");
     });
     const expired = () => {
@@ -62,7 +61,12 @@ export default function SessionApp() {
 
   if (view === "auth") return <AuthScreen
     notice={notice}
-    onAuthenticated={(current) => { setUser(current); setNotice(""); setLogoutError(""); setView("chat"); }}
+    onAuthenticated={(current) => {
+      setUser(current);
+      setNotice("");
+      setLogoutError("");
+      setView(current.role === "admin" ? "admin" : "chat");
+    }}
     onGuest={() => { setUser(null); setView("chat"); }}
   />;
 

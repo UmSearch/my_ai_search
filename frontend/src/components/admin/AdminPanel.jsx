@@ -4,14 +4,15 @@ import { adminRequest } from "../../api/client";
 import { Icon } from "../Icons";
 import { ROLE_LABELS } from "../AuthScreen";
 import AdminEditor from "./AdminEditor";
+import AdminDashboard from "./AdminDashboard";
 import SupportWorkspace from "../SupportWorkspace";
 import "./admin.css";
 
 export const SECTIONS = {
+  dashboard: { title: "Аналитика", singular: "Аналитика", icon: "chart" },
   documents: { title: "База знаний", singular: "Документ", icon: "file" },
-  escalations: { title: "Обращения", singular: "Обращение", icon: "alert" },
-  unanswered: { title: "Без ответа", singular: "Вопрос без ответа", icon: "search" },
-  conversations: { title: "Диалоги", singular: "Диалог", icon: "chat" },
+  unanswered: { title: "Без ответа", singular: "Вопрос без ответа", icon: "alert" },
+  escalations: { title: "Обращения", singular: "Обращение", icon: "chat" },
   users: { title: "Пользователи", singular: "Пользователь", icon: "users" },
 };
 export const DELIVERY = { pending: "Не отправлено", sent: "Отправлено", failed: "Ошибка отправки" };
@@ -37,7 +38,7 @@ export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutE
     () => Object.entries(SECTIONS).filter(([key]) => isAdmin || key === "escalations"),
     [isAdmin]
   );
-  const [section, setSection] = useState(isAdmin ? "documents" : "escalations");
+  const [section, setSection] = useState(isAdmin ? "dashboard" : "escalations");
   const [busy, setBusy] = useState(false);
   const [openTickets, setOpenTickets] = useState(0);
   const [ticketAlert, setTicketAlert] = useState("");
@@ -72,17 +73,42 @@ export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutE
 
   return <div className="ad-shell">
     <aside className="ad-sidebar">
-      <div className="ad-brand"><img src="/logo.png" alt="" /><div><strong>Умный поиск</strong><span>{isAdmin ? "Управление" : "Поддержка IT"}</span></div></div>
-      <nav aria-label="Разделы">{visibleSections.map(([key, item]) => (
-        <button key={key} disabled={busy} aria-current={section === key ? "page" : undefined} className={section === key ? "is-active" : ""} onClick={() => setSection(key)}>
-          <Icon name={item.icon} />
-          <span>{item.title}</span>
-          {key === "escalations" && openTickets > 0 && <Badge value="new">{openTickets}</Badge>}
-        </button>
-      ))}</nav>
-      <div className="ad-sidebar-bottom"><div className="ad-profile"><span className="ad-avatar">{user.email[0].toUpperCase()}</span><div><strong title={user.email}>{user.email}</strong><small>{ROLE_LABELS[user.role] || user.role}</small></div></div><button className="ad-back" disabled={busy} onClick={onBack}>← К поиску</button><button className="ad-logout" disabled={busy || logoutBusy} onClick={onLogout}>{logoutBusy ? "Выходим…" : "Выйти"}</button>{logoutError && <p role="alert">{logoutError}</p>}</div>
+      <div className="ad-brand">
+        <img src="/logo.png" alt="" />
+        <div>
+          <strong>Умный поиск</strong>
+          <span>{isAdmin ? "Управление" : "Поддержка IT"}</span>
+        </div>
+      </div>
+      <nav aria-label="Разделы">
+        {visibleSections.map(([key, item]) => (
+          <button
+            key={key}
+            disabled={busy}
+            aria-current={section === key ? "page" : undefined}
+            className={section === key ? "is-active" : ""}
+            onClick={() => setSection(key)}
+          >
+            <Icon name={item.icon} />
+            <span>{item.title}</span>
+            {key === "escalations" && openTickets > 0 && <Badge value="new">{openTickets}</Badge>}
+          </button>
+        ))}
+      </nav>
+      <div className="ad-sidebar-bottom">
+        <div className="ad-profile">
+          <span className="ad-avatar">{user.email[0].toUpperCase()}</span>
+          <div>
+            <strong title={user.email}>{user.email}</strong>
+            <small>{ROLE_LABELS[user.role] || user.role}</small>
+          </div>
+        </div>
+        {!isAdmin && <button className="ad-back" disabled={busy} onClick={onBack}>← К поиску</button>}
+        <button className="ad-logout" disabled={busy || logoutBusy} onClick={onLogout}>{logoutBusy ? "Выходим…" : "Выйти"}</button>
+        {logoutError && <p role="alert">{logoutError}</p>}
+      </div>
     </aside>
-    <main className="ad-main">
+     <main className="ad-main">
       {ticketAlert && (
         <div className="ad-notice" role="status" style={{ margin: "16px 24px 0" }}>
           🔔 {ticketAlert}
@@ -90,7 +116,13 @@ export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutE
           <button aria-label="Закрыть уведомление" onClick={() => setTicketAlert("")}>×</button>
         </div>
       )}
-      {section === "escalations" ? <Appeals user={user} onBusy={setBusy} busy={busy} /> : <Resource key={section} section={section} user={user} onBusy={setBusy} />}
+      {section === "dashboard" ? (
+        <AdminDashboard onNavigate={setSection} />
+      ) : section === "escalations" ? (
+        <Appeals user={user} onBusy={setBusy} busy={busy} />
+      ) : (
+        <Resource key={section} section={section} user={user} onBusy={setBusy} />
+      )}
     </main>
   </div>;
 }
