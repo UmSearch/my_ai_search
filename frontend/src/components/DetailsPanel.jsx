@@ -207,7 +207,6 @@ function collectEscalations(
         ) {
           question =
             messages[i];
-
           break;
         }
       }
@@ -223,7 +222,6 @@ function collectEscalations(
           question?.id ||
           null,
       });
-
     }
   );
 
@@ -257,13 +255,10 @@ function Section({
           </span>
         </div>
 
-
         <Chevron
           open={open}
         />
-
       </button>
-
 
       {open && (
         <div className="details-section__content">
@@ -322,7 +317,6 @@ export default function DetailsPanel({
     setSections(
       (current) => ({
         ...current,
-
         [name]:
           !current[name],
       })
@@ -339,11 +333,9 @@ export default function DetailsPanel({
       inert={!open ? true : undefined}
       className={[
         "details-panel",
-
         open
           ? "is-open"
           : "",
-
         pinned
           ? "is-pinned"
           : "",
@@ -358,10 +350,8 @@ export default function DetailsPanel({
 
         <button
           type="button"
-
           className={[
             "details-pin",
-
             pinned
               ? "is-active"
               : "",
@@ -381,13 +371,10 @@ export default function DetailsPanel({
             pinned={pinned}
           />
         </button>
-
       </div>
 
 
       <div className="details-content">
-
-
         <Section
           title={user?.role === "it" ? "Документы" : "Источники"}
           count={sources.length}
@@ -465,7 +452,6 @@ export default function DetailsPanel({
                   </button>
                 )
               )}
-
             </div>
           )}
 
@@ -525,15 +511,11 @@ export default function DetailsPanel({
                     </button>
                   )
                 )}
-
               </div>
             )}
-
           </Section>
         )}
-
       </div>
-
     </aside>
   );
 }
