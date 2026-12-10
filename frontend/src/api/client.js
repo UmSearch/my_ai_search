@@ -214,3 +214,7 @@ export function adminRequest(path, { method = "GET", data, signal } = {}) {
     ...(data === undefined ? {} : { body: JSON.stringify(data) }),
   });
 }
+
+export function getMyEscalations() {
+  return request("/conversations/my-escalations");
+}

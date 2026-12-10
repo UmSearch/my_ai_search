@@ -44,7 +44,16 @@ function FactValue({ value }) {
   return <dl>{Object.entries(value).map(([key, entry]) => <div key={key}><dt>{labels[key] || key}</dt><dd><FactValue value={entry} /></dd></div>)}</dl>;
 }
 
-export default function SupportWorkspace({ user, onClose, embedded = false, onBusy }) {
+export default function SupportWorkspace({
+  user,
+  onClose,
+  embedded = false,
+  mainScreen = false,
+  actionsRef = null,
+  onStateChange = null,
+  onBusy,
+  initialView = "diagnosis",
+}) {
   const storageKey = `support-session-${knowledgeSpace}-${user.id}`;
   const pendingKey = `support-pending-${knowledgeSpace}-${user.id}`;
   const panelRef = useRef(null);
@@ -58,7 +67,8 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
   const [pendingSend, setPendingSend] = useState(null);
   const menuRef = useRef(null);
   const menuSummary = useRef(null);
-  const [view, setView] = useState(embedded ? "queue" : "diagnosis");
+  const [view, setView] = useState(embedded ? "queue" : initialView);
+  const [searchEscalations, setSearchEscalations] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState("");
@@ -68,8 +78,49 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const staff = ["admin", "it"].includes(user.role);
+  const [selectedSearchEsc, setSelectedSearchEsc] = useState(null);
+  const inline = embedded || mainScreen;
 
   useEffect(() => { onBusy?.(busy); }, [busy, onBusy]);
+
+    useEffect(() => {
+    const canAct = view === "diagnosis" && !["cancelled", "resolved", "ticket_created"].includes(phase) && !pendingSend && Boolean(session);
+    onStateChange?.({
+      busy,
+      canEscalate: canAct && phase !== "confirm",
+      canCancel: canAct,
+    });
+  }, [view, phase, pendingSend, session, busy, onStateChange]);
+
+  useEffect(() => {
+    if (!actionsRef) return;
+    actionsRef.current = {
+      openMine: () => run(async () => {
+        setSelectedSearchEsc(null);
+        setDetail(null);
+        await loadTickets("mine", 0, "");
+      }),
+      escalate: () => send("передать специалисту"),
+      cancel: () => send("отмена"),
+      newSession: () => {
+        setSelectedSearchEsc(null);
+        setDetail(null);
+        setView("diagnosis");
+        newSession();
+      },
+      openTicket: (ticket) => run(async () => {
+        if (ticket.source === "search") {
+          setDetail(null);
+          setSelectedSearchEsc(ticket);
+          setView("mine");
+        } else {
+          setSelectedSearchEsc(null);
+          setView("mine");
+          await openTicket(ticket.id);
+        }
+      }),
+    };
+  });
 
   async function run(action) {
     if (sendingRef.current) return;
@@ -99,6 +150,18 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
         if (active) { setTickets(data.slice(0, 20)); setHasNext(data.length > 20); }
         return;
       }
+      if (initialView === "mine") {
+        const [tData, eData] = await Promise.all([
+          request("/support/tickets?queue=false&offset=0&limit=21", { signal: controller.signal }),
+          request("/conversations/my-escalations", { signal: controller.signal }),
+        ]);
+        if (active) {
+          setTickets(tData.slice(0, 20));
+          setHasNext(tData.length > 20);
+          setSearchEscalations(eData);
+        }
+        return;
+      }
       const saved = readStorage(storageKey) || localStorage.getItem(storageKey);
       let data;
       if (saved) {
@@ -117,7 +180,7 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
   }, [user.id, embedded]);
 
   useEffect(() => {
-    if (embedded) return;
+    if (inline) return;
     const previous = document.activeElement;
     const shell = document.querySelector(".app-shell");
     const wasInert = shell?.inert;
@@ -127,7 +190,7 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
       if (shell) shell.inert = wasInert;
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
-  }, [embedded]);
+  }, [inline]);
 
   function trapFocus(event) {
     if (event.key === "Escape" && menuRef.current?.open) {
@@ -176,6 +239,10 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
     const data = await request(`/support/tickets?${params}`);
     setTickets(data.slice(0, 20)); setHasNext(data.length > 20);
     setView(nextView); setPage(nextPage); setFilter(nextFilter);
+    if (nextView === "mine") {
+      const esc = await request("/conversations/my-escalations");
+      setSearchEscalations(esc);
+    }
   }
 
   async function openTicket(id) {
@@ -204,25 +271,27 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
   const confirming = phase === "confirm";
   const choosingModel = phase === "collect" && messages.length === 1 && choices.length > 0;
   const title = diagnosing ? "Техподдержка" : view === "mine" ? "Мои заявки" : "Панель специалиста";
-  const panel = <section className={`support-panel${embedded ? " support-panel--embedded" : ""}`} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-labelledby="support-title" ref={panelRef} tabIndex={-1} onKeyDown={embedded ? undefined : trapFocus}>
-      <header className="support-header">
-        <span className="assistant-avatar"><Icon name={diagnosing ? "chat" : "file"} size={18} /></span>
-        <h2 id="support-title">{embedded ? "Заявки диагностики" : title}</h2>
-        {!embedded && !diagnosing && <button type="button" disabled={busy} onClick={() => { setView("diagnosis"); setDetail(null); }}>В чат</button>}
-        {!embedded && (diagnosing || staff || view !== "mine") && <details className="support-menu" ref={menuRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
-          <summary aria-label="Ещё" title="Ещё" ref={menuSummary}><Icon name="menu" /></summary>
-          <div className="support-menu-items" onClick={closeMenu}>
-            {view !== "mine" && <button disabled={busy} onClick={() => run(async () => { await loadTickets("mine", 0, ""); setDetail(null); })}>Мои заявки</button>}
-            {staff && view !== "queue" && <button disabled={busy} onClick={() => run(async () => { await loadTickets("queue", 0, ""); setDetail(null); })}>Панель специалиста</button>}
-            {diagnosing && !terminal && !pendingSend && <>
-              {!confirming && <button disabled={busy || !session} onClick={() => send("передать специалисту")}>Нужен специалист</button>}
-              <button disabled={busy || !session} onClick={() => send("отмена")}>Отменить обращение</button>
-            </>}
-            {diagnosing && !terminal && <button disabled={busy || !!pendingSend} onClick={newSession}>Новое обращение</button>}
-          </div>
-        </details>}
-        {!embedded && <button className="support-icon-button" type="button" aria-label="Закрыть" title="Закрыть" disabled={busy} onClick={onClose}>×</button>}
-      </header>
+    const panel = <section className={`support-panel${embedded ? " support-panel--embedded" : ""}${mainScreen ? " support-panel--main" : ""}`} role={inline ? "region" : "dialog"} aria-modal={inline ? undefined : true} aria-labelledby="support-title" ref={panelRef} tabIndex={-1} onKeyDown={inline ? undefined : trapFocus}>
+      {!mainScreen && (
+        <header className="support-header">
+          <span className="assistant-avatar"><Icon name={diagnosing ? "chat" : "file"} size={18} /></span>
+          <h2 id="support-title">{embedded ? "Заявки диагностики" : title}</h2>
+          {!embedded && !diagnosing && <button type="button" disabled={busy} onClick={() => { setView("diagnosis"); setDetail(null); }}>В чат</button>}
+          {!embedded && (diagnosing || staff || view !== "mine") && <details className="support-menu" ref={menuRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
+            <summary aria-label="Ещё" title="Ещё" ref={menuSummary}><Icon name="menu" /></summary>
+            <div className="support-menu-items" onClick={closeMenu}>
+              {view !== "mine" && <button disabled={busy} onClick={() => run(async () => { await loadTickets("mine", 0, ""); setDetail(null); })}>Мои заявки</button>}
+              {staff && view !== "queue" && <button disabled={busy} onClick={() => run(async () => { await loadTickets("queue", 0, ""); setDetail(null); })}>Панель специалиста</button>}
+              {diagnosing && !terminal && !pendingSend && <>
+                {!confirming && <button disabled={busy || !session} onClick={() => send("передать специалисту")}>Нужен специалист</button>}
+                <button disabled={busy || !session} onClick={() => send("отмена")}>Отменить обращение</button>
+              </>}
+              {diagnosing && !terminal && <button disabled={busy || !!pendingSend} onClick={newSession}>Новое обращение</button>}
+            </div>
+          </details>}
+          {!embedded && <button className="support-icon-button" type="button" aria-label="Закрыть" title="Закрыть" disabled={busy} onClick={onClose}>×</button>}
+        </header>
+      )}  
       {error && <p className="support-error" role="alert">{error}</p>}
       {diagnosing ? <>
         <div className={choosingModel ? "support-thread support-thread--start" : "support-thread"}>
@@ -251,7 +320,19 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
             : <button className="support-send" aria-label="Отправить" title="Отправить" disabled={busy || !session || !input.trim()}><Icon name="send" size={18} /></button>}
           </form>}
         </footer>
-      </> : <div className="support-ticket-view">{busy && <p role="status">Загрузка…</p>}{detail ? <>
+      </> : <div className="support-ticket-view">{busy && <p role="status">Загрузка…</p>}{selectedSearchEsc ? <>
+        <button type="button" onClick={() => { setSelectedSearchEsc(null); setView("diagnosis"); }}>← К выбору кассы</button>
+        <h3>Обращение № {selectedSearchEsc.number}</h3>
+        <p>{selectedSearchEsc.hasReply ? "Решено" : "Ожидает ответа"} · {new Date(selectedSearchEsc.created_at).toLocaleString()}</p>
+        <dl className="support-facts">
+          <div><dt>Вопрос</dt><dd>{selectedSearchEsc.title}</dd></div>
+        </dl>
+        {selectedSearchEsc.resolution ? (
+          <p className="support-resolution"><strong>Ответ специалиста:</strong> {selectedSearchEsc.resolution}</p>
+        ) : (
+          <p>Специалист скоро рассмотрит ваше обращение и добавит ответ.</p>
+        )}
+      </> : detail ? <>
         <button type="button" disabled={busy} onClick={() => setDetail(null)}>← К списку</button>
         <h3>Заявка {detail.id}</h3><p>{STATUS[detail.status]} · {new Date(detail.created_at).toLocaleString()} · Исполнитель: {detail.assigned_to || "не назначен"}</p>
         <dl className="support-facts">{Object.entries(detail.details).filter(([key]) => key in LABELS).map(([key, value]) => <div key={key}><dt>{LABELS[key] || key}</dt><dd><FactValue value={value} /></dd></div>)}</dl>
@@ -265,12 +346,30 @@ export default function SupportWorkspace({ user, onClose, embedded = false, onBu
         </form>}
         <h3>История изменений</h3>{detail.events.map(event => <p key={event.id}>{new Date(event.created_at).toLocaleString()} · {STATUS[event.payload.status]} · {event.payload.comment || event.payload.resolution || "Заявка зарегистрирована"}</p>)}
         <details><summary>Диалог диагностики</summary>{detail.history.map((message, index) => <p key={index}><strong>{message.role === "user" ? "Пользователь" : "Диагност"}:</strong> {message.content}</p>)}</details>
-      </> : <>
-        <div className="support-list-tools"><label>Статус <select disabled={busy} value={filter} onChange={event => run(() => loadTickets(view, 0, event.target.value))}><option value="">Все</option>{Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><button disabled={busy} onClick={() => run(() => loadTickets())}>Обновить</button></div>
+          </> : <>
+      <div className="support-list-tools">
+        {mainScreen && (
+          <button type="button" disabled={busy} onClick={() => setView("diagnosis")}>
+            ← Назад к Техподдержке
+          </button>
+        )}
+        <label>Статус <select disabled={busy} value={filter} onChange={event => run(() => loadTickets(view, 0, event.target.value))}><option value="">Все</option>{Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <button disabled={busy} onClick={() => run(() => loadTickets())}>Обновить</button>
+      </div>
         {!tickets.length && <p>Заявок пока нет.</p>}
         {tickets.map(ticket => <button className="support-ticket-card" key={ticket.id} disabled={busy} onClick={() => run(() => openTicket(ticket.id))}><span>{STATUS[ticket.status]} · {new Date(ticket.created_at).toLocaleString()}</span><strong>{ticket.details.problem || "Обращение в поддержку"}</strong><small>{ticket.id}</small></button>)}
+        {view === "mine" && searchEscalations.length > 0 && <>
+          <h4 style={{ margin: "20px 0 8px" }}>Обращения из поиска</h4>
+          {searchEscalations.map(item => (
+            <div className="support-ticket-card" key={item.id} style={{ cursor: "default" }}>
+              <span>{["resolved", "closed"].includes(item.work_status) ? "✓ Решено" : item.work_status === "in_progress" ? "В работе" : "Ожидает"} · {new Date(item.created_at).toLocaleString()}</span>
+              <strong>{item.question}</strong>
+              {item.resolution ? <p className="support-resolution" style={{ marginTop: 8 }}><strong>Ответ специалиста:</strong> {item.resolution}</p> : <small>Специалист скоро ответит</small>}
+            </div>
+          ))}
+        </>}        
         <div className="support-actions"><button disabled={busy || page === 0} onClick={() => run(() => loadTickets(view, page - 1))}>Назад</button><span>Страница {page + 1}</span><button disabled={busy || !hasNext} onClick={() => run(() => loadTickets(view, page + 1))}>Далее</button></div>
       </>}</div>}
     </section>;
-  return embedded ? panel : createPortal(<div className="support-backdrop">{panel}</div>, document.body);
+  return inline ? panel : createPortal(<div className="support-backdrop">{panel}</div>, document.body);
 }

@@ -1,0 +1,234 @@
+﻿
+app-1  | 2026-12-05 11:43:27,831 | INFO | api | GET /api/v1/auth/me | status=401 | duration=0.01s
+app-1  | INFO:     172.19.0.2:59342 - "GET /api/v1/auth/me HTTP/1.0" 401 Unauthorized
+app-1  | INFO:     172.19.0.2:45266 - "POST /api/v1/auth/login HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:04,232 | INFO | api | POST /api/v1/auth/login | status=200 | duration=0.25s
+app-1  | 2026-12-05 11:45:04,423 | INFO | api | GET /api/v1/auth/me | status=200 | duration=0.01s
+app-1  | INFO:     172.19.0.2:45282 - "GET /api/v1/auth/me HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:04,811 | INFO | api | GET /api/v1/conversations/d2c8cc2e-001b-4c7e-87cd-38fe5342c01f/messages | status=200 | duration=0
+.02s
+app-1  | INFO:     172.19.0.2:45296 - "GET /api/v1/conversations/d2c8cc2e-001b-4c7e-87cd-38fe5342c01f/messages HTTP/1.0" 200 OK
+app-1  | INFO:     172.19.0.2:33952 - "GET /api/v1/conversations/3f47bab5-0246-48f6-944c-e805aada9601/messages HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:12,480 | INFO | api | GET /api/v1/conversations/3f47bab5-0246-48f6-944c-e805aada9601/messages | status=200 | duration=0
+.01s
+app-1  | 2026-12-05 11:45:14,644 | INFO | api | POST /api/v1/conversations | status=200 | duration=0.05s
+app-1  | INFO:     172.19.0.2:33966 - "POST /api/v1/conversations HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:14,860 | INFO | api | GET /api/v1/conversations/d3bc1f1c-264f-46c1-946d-46612a4d7d67/messages | status=200 | duration=0
+.00s
+app-1  | INFO:     172.19.0.2:33970 - "GET /api/v1/conversations/d3bc1f1c-264f-46c1-946d-46612a4d7d67/messages HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:42,012 | INFO | api | GET /api/v1/auth/me | status=200 | duration=0.00s
+app-1  | INFO:     172.19.0.2:39144 - "GET /api/v1/auth/me HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:42,193 | INFO | api | GET /api/v1/conversations/d3bc1f1c-264f-46c1-946d-46612a4d7d67/messages | status=200 | duration=0
+.00s
+app-1  | INFO:     172.19.0.2:39148 - "GET /api/v1/conversations/d3bc1f1c-264f-46c1-946d-46612a4d7d67/messages HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:43,814 | INFO | api | GET /api/v1/auth/me | status=200 | duration=0.00s
+app-1  | INFO:     172.19.0.2:39164 - "GET /api/v1/auth/me HTTP/1.0" 200 OK
+app-1  | INFO:     172.19.0.2:39178 - "GET /api/v1/conversations/d3bc1f1c-264f-46c1-946d-46612a4d7d67/messages HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:43,993 | INFO | api | GET /api/v1/conversations/d3bc1f1c-264f-46c1-946d-46612a4d7d67/messages | status=200 | duration=0
+.00s
+app-1  | 2026-12-05 11:45:45,289 | INFO | api | GET /api/v1/auth/me | status=200 | duration=0.00s
+app-1  | INFO:     172.19.0.2:39188 - "GET /api/v1/auth/me HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:45,477 | INFO | api | GET /api/v1/conversations/d3bc1f1c-264f-46c1-946d-46612a4d7d67/messages | status=200 | duration=0
+.00s
+app-1  | INFO:     172.19.0.2:39200 - "GET /api/v1/conversations/d3bc1f1c-264f-46c1-946d-46612a4d7d67/messages HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:46,621 | INFO | api | GET /api/v1/auth/me | status=200 | duration=0.00s
+app-1  | INFO:     172.19.0.2:46574 - "GET /api/v1/auth/me HTTP/1.0" 200 OK
+app-1  | INFO:     172.19.0.2:46578 - "GET /api/v1/conversations/d3bc1f1c-264f-46c1-946d-46612a4d7d67/messages HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:46,844 | INFO | api | GET /api/v1/conversations/d3bc1f1c-264f-46c1-946d-46612a4d7d67/messages | status=200 | duration=0
+.00s
+app-1  | INFO:     172.19.0.2:46586 - "GET /api/v1/auth/me HTTP/1.0" 200 OK
+app-1  | 2026-12-05 11:45:48,196 | INFO | api | GET /api/v1/auth/me | status=200 | duration=0.00s
+app-1  | 2026-12-05 11:46:02,724 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.rewrite_query | queue=0.000s
+app-1  | 2026-12-05 11:46:04,711 | INFO | src.ai.llm.qwen | LLM decode | stage=INTENT_PROMPT | input_tokens=254 | output_tokens=2 | limit=12 | du
+ration=1.974s
+app-1  | 2026-12-05 11:46:04,714 | INFO | src.ai.llm.qwen | LLM query classification completed | duration=1.98s
+app-1  | 2026-12-05 11:46:04,715 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.rewrite_query | compute=1.991s
+app-1  | 2026-12-05 11:46:04,715 | INFO | src.services.rag | RAG rewrite | duration=1.99s
+app-1  | 2026-12-05 11:46:04,720 | INFO | src.middleware.ai_capacity | Model start | operation=QwenEmbeddingProvider.embed_query | queue=0.000s
+app-1  | 2026-12-05 11:46:05,453 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenEmbeddingProvider.embed_query | compute=0.733
+s
+app-1  | 2026-12-05 11:46:05,849 | INFO | src.services.rag | RAG retrieval | candidates=53 | same_query=True | duration=1.13s
+app-1  | 2026-12-05 11:46:05,849 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:06,887 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=53 | duration=1.04s
+app-1  | 2026-12-05 11:46:06,887 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=1.0
+38s
+app-1  | 2026-12-05 11:46:06,888 | INFO | src.services.rag | RAG rerank | passes=1 | confidence=0.0476 | duration=1.04s
+app-1  | 2026-12-05 11:46:06,901 | INFO | src.services.rag | RAG context | chunks=2 | chars=4385 | duration=0.01s
+app-1  | 2026-12-05 11:46:06,902 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:07,023 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=14 | duration=0.12s
+app-1  | 2026-12-05 11:46:07,023 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.1
+21s
+app-1  | 2026-12-05 11:46:07,023 | INFO | src.services.rag | RAG evidence | passages=14 | duration=0.12s
+app-1  | 2026-12-05 11:46:07,024 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.generate | queue=0.000s
+app-1  | 2026-12-05 11:46:07,465 | INFO | src.ai.llm.qwen | LLM decode | stage=GENERATION_PROMPT | input_tokens=2005 | output_tokens=12 | limit=1
+2 | duration=0.439s
+app-1  | 2026-12-05 11:46:07,581 | INFO | src.ai.llm.qwen | LLM decode | stage=VERIFICATION_PROMPT | input_tokens=1190 | output_tokens=2 | limit=
+12 | duration=0.115s
+app-1  | 2026-12-05 11:46:07,581 | INFO | src.ai.llm.qwen | LLM grounded answer completed | duration=0.56s
+app-1  | 2026-12-05 11:46:07,581 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.generate | compute=0.558s
+app-1  | 2026-12-05 11:46:07,582 | INFO | src.services.rag | RAG generation | duration=0.56s
+app-1  | 2026-12-05 11:46:07,582 | INFO | src.services.rag | RAG completed | duration=4.86s | status=answered | confidence=0.0476
+app-1  | 2026-12-05 11:46:07,594 | INFO | api | POST /api/v1/chat/messages | status=200 | duration=4.94s
+app-1  | INFO:     172.19.0.2:45642 - "POST /api/v1/chat/messages HTTP/1.1" 200 OK
+app-1  | 2026-12-05 11:46:07,597 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.rewrite_query | queue=0.000s
+app-1  | 2026-12-05 11:46:07,667 | INFO | src.ai.llm.qwen | LLM decode | stage=INTENT_PROMPT | input_tokens=254 | output_tokens=2 | limit=12 | du
+ration=0.070s
+app-1  | 2026-12-05 11:46:07,668 | INFO | src.ai.llm.qwen | LLM query classification completed | duration=0.07s
+app-1  | 2026-12-05 11:46:07,668 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.rewrite_query | compute=0.070s
+app-1  | 2026-12-05 11:46:07,668 | INFO | src.services.rag | RAG rewrite | duration=0.07s
+app-1  | 2026-12-05 11:46:07,668 | INFO | src.middleware.ai_capacity | Model start | operation=QwenEmbeddingProvider.embed_query | queue=0.000s
+app-1  | 2026-12-05 11:46:07,766 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenEmbeddingProvider.embed_query | compute=0.098
+s
+app-1  | 2026-12-05 11:46:08,063 | INFO | src.services.rag | RAG retrieval | candidates=53 | same_query=True | duration=0.39s
+app-1  | 2026-12-05 11:46:08,063 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:08,373 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=53 | duration=0.31s
+app-1  | 2026-12-05 11:46:08,374 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.3
+11s
+app-1  | 2026-12-05 11:46:08,374 | INFO | src.services.rag | RAG rerank | passes=1 | confidence=0.0476 | duration=0.31s
+app-1  | 2026-12-05 11:46:08,380 | INFO | src.services.rag | RAG context | chunks=2 | chars=4385 | duration=0.01s
+app-1  | 2026-12-05 11:46:08,380 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:08,477 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=14 | duration=0.10s
+app-1  | 2026-12-05 11:46:08,478 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.0
+98s
+app-1  | 2026-12-05 11:46:08,478 | INFO | src.services.rag | RAG evidence | passages=14 | duration=0.10s
+app-1  | 2026-12-05 11:46:08,478 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.generate | queue=0.000s
+app-1  | 2026-12-05 11:46:08,886 | INFO | src.ai.llm.qwen | LLM decode | stage=GENERATION_PROMPT | input_tokens=2005 | output_tokens=12 | limit=1
+2 | duration=0.407s
+app-1  | 2026-12-05 11:46:08,991 | INFO | src.ai.llm.qwen | LLM decode | stage=VERIFICATION_PROMPT | input_tokens=1190 | output_tokens=2 | limit=
+12 | duration=0.105s
+app-1  | 2026-12-05 11:46:08,992 | INFO | src.ai.llm.qwen | LLM grounded answer completed | duration=0.51s
+app-1  | 2026-12-05 11:46:08,992 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.generate | compute=0.514s
+app-1  | 2026-12-05 11:46:08,992 | INFO | src.services.rag | RAG generation | duration=0.51s
+app-1  | 2026-12-05 11:46:08,992 | INFO | src.services.rag | RAG completed | duration=1.39s | status=answered | confidence=0.0476
+app-1  | 2026-12-05 11:46:08,996 | INFO | api | POST /api/v1/chat/messages | status=200 | duration=4.76s
+app-1  | INFO:     172.19.0.2:45644 - "POST /api/v1/chat/messages HTTP/1.1" 200 OK
+app-1  | 2026-12-05 11:46:09,002 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.rewrite_query | queue=0.000s
+app-1  | 2026-12-05 11:46:09,062 | INFO | src.ai.llm.qwen | LLM decode | stage=INTENT_PROMPT | input_tokens=254 | output_tokens=2 | limit=12 | du
+ration=0.060s
+app-1  | 2026-12-05 11:46:09,062 | INFO | src.ai.llm.qwen | LLM query classification completed | duration=0.06s
+app-1  | 2026-12-05 11:46:09,062 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.rewrite_query | compute=0.060s
+app-1  | 2026-12-05 11:46:09,062 | INFO | src.services.rag | RAG rewrite | duration=0.06s
+app-1  | 2026-12-05 11:46:09,062 | INFO | src.middleware.ai_capacity | Model start | operation=QwenEmbeddingProvider.embed_query | queue=0.000s
+app-1  | 2026-12-05 11:46:09,160 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenEmbeddingProvider.embed_query | compute=0.097
+s
+app-1  | 2026-12-05 11:46:09,425 | INFO | src.services.rag | RAG retrieval | candidates=53 | same_query=True | duration=0.36s
+app-1  | 2026-12-05 11:46:09,426 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:09,730 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=53 | duration=0.30s
+app-1  | 2026-12-05 11:46:09,730 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.3
+05s
+app-1  | 2026-12-05 11:46:09,731 | INFO | src.services.rag | RAG rerank | passes=1 | confidence=0.0476 | duration=0.31s
+app-1  | 2026-12-05 11:46:09,737 | INFO | src.services.rag | RAG context | chunks=2 | chars=4385 | duration=0.01s
+app-1  | 2026-12-05 11:46:09,737 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:09,829 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=14 | duration=0.09s
+app-1  | 2026-12-05 11:46:09,830 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.0
+93s
+app-1  | 2026-12-05 11:46:09,830 | INFO | src.services.rag | RAG evidence | passages=14 | duration=0.09s
+app-1  | 2026-12-05 11:46:09,830 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.generate | queue=0.000s
+app-1  | 2026-12-05 11:46:10,237 | INFO | src.ai.llm.qwen | LLM decode | stage=GENERATION_PROMPT | input_tokens=2005 | output_tokens=12 | limit=1
+2 | duration=0.407s
+app-1  | 2026-12-05 11:46:10,351 | INFO | src.ai.llm.qwen | LLM decode | stage=VERIFICATION_PROMPT | input_tokens=1190 | output_tokens=2 | limit=
+12 | duration=0.113s
+app-1  | 2026-12-05 11:46:10,351 | INFO | src.ai.llm.qwen | LLM grounded answer completed | duration=0.52s
+app-1  | 2026-12-05 11:46:10,351 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.generate | compute=0.522s
+app-1  | 2026-12-05 11:46:10,351 | INFO | src.services.rag | RAG generation | duration=0.52s
+app-1  | 2026-12-05 11:46:10,352 | INFO | src.services.rag | RAG completed | duration=1.35s | status=answered | confidence=0.0476
+app-1  | 2026-12-05 11:46:10,356 | INFO | api | POST /api/v1/chat/messages | status=200 | duration=4.24s
+app-1  | INFO:     172.19.0.2:45656 - "POST /api/v1/chat/messages HTTP/1.1" 200 OK
+app-1  | 2026-12-05 11:46:10,357 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.rewrite_query | queue=0.000s
+app-1  | 2026-12-05 11:46:10,421 | INFO | src.ai.llm.qwen | LLM decode | stage=INTENT_PROMPT | input_tokens=254 | output_tokens=2 | limit=12 | du
+ration=0.064s
+app-1  | 2026-12-05 11:46:10,421 | INFO | src.ai.llm.qwen | LLM query classification completed | duration=0.06s
+app-1  | 2026-12-05 11:46:10,422 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.rewrite_query | compute=0.065s
+app-1  | 2026-12-05 11:46:10,422 | INFO | src.services.rag | RAG rewrite | duration=0.06s
+app-1  | 2026-12-05 11:46:10,422 | INFO | src.middleware.ai_capacity | Model start | operation=QwenEmbeddingProvider.embed_query | queue=0.000s
+app-1  | 2026-12-05 11:46:10,531 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenEmbeddingProvider.embed_query | compute=0.109
+s
+app-1  | 2026-12-05 11:46:10,790 | INFO | src.services.rag | RAG retrieval | candidates=53 | same_query=True | duration=0.37s
+app-1  | 2026-12-05 11:46:10,791 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:11,091 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=53 | duration=0.30s
+app-1  | 2026-12-05 11:46:11,091 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.3
+01s
+app-1  | 2026-12-05 11:46:11,092 | INFO | src.services.rag | RAG rerank | passes=1 | confidence=0.0476 | duration=0.30s
+app-1  | 2026-12-05 11:46:11,097 | INFO | src.services.rag | RAG context | chunks=2 | chars=4385 | duration=0.01s
+app-1  | 2026-12-05 11:46:11,098 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:11,215 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=14 | duration=0.12s
+app-1  | 2026-12-05 11:46:11,215 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.1
+18s
+app-1  | 2026-12-05 11:46:11,216 | INFO | src.services.rag | RAG evidence | passages=14 | duration=0.12s
+app-1  | 2026-12-05 11:46:11,216 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.generate | queue=0.000s
+app-1  | 2026-12-05 11:46:11,632 | INFO | src.ai.llm.qwen | LLM decode | stage=GENERATION_PROMPT | input_tokens=2005 | output_tokens=12 | limit=1
+2 | duration=0.416s
+app-1  | 2026-12-05 11:46:11,749 | INFO | src.ai.llm.qwen | LLM decode | stage=VERIFICATION_PROMPT | input_tokens=1190 | output_tokens=2 | limit=
+12 | duration=0.116s
+app-1  | 2026-12-05 11:46:11,749 | INFO | src.ai.llm.qwen | LLM grounded answer completed | duration=0.53s
+app-1  | 2026-12-05 11:46:11,749 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.generate | compute=0.534s
+app-1  | 2026-12-05 11:46:11,750 | INFO | src.services.rag | RAG generation | duration=0.53s
+app-1  | 2026-12-05 11:46:11,750 | INFO | src.services.rag | RAG completed | duration=1.39s | status=answered | confidence=0.0476
+app-1  | 2026-12-05 11:46:11,753 | INFO | api | POST /api/v1/chat/messages | status=200 | duration=3.92s
+app-1  | INFO:     172.19.0.2:51024 - "POST /api/v1/chat/messages HTTP/1.1" 200 OK
+app-1  | 2026-12-05 11:46:11,754 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.rewrite_query | queue=0.000s
+app-1  | 2026-12-05 11:46:11,822 | INFO | src.ai.llm.qwen | LLM decode | stage=INTENT_PROMPT | input_tokens=254 | output_tokens=2 | limit=12 | du
+ration=0.067s
+app-1  | 2026-12-05 11:46:11,822 | INFO | src.ai.llm.qwen | LLM query classification completed | duration=0.07s
+app-1  | 2026-12-05 11:46:11,822 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.rewrite_query | compute=0.068s
+app-1  | 2026-12-05 11:46:11,822 | INFO | src.services.rag | RAG rewrite | duration=0.07s
+app-1  | 2026-12-05 11:46:11,822 | INFO | src.middleware.ai_capacity | Model start | operation=QwenEmbeddingProvider.embed_query | queue=0.000s
+app-1  | 2026-12-05 11:46:11,930 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenEmbeddingProvider.embed_query | compute=0.108
+s
+app-1  | 2026-12-05 11:46:12,193 | INFO | src.services.rag | RAG retrieval | candidates=53 | same_query=True | duration=0.37s
+app-1  | 2026-12-05 11:46:12,193 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:12,490 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=53 | duration=0.30s
+app-1  | 2026-12-05 11:46:12,490 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.2
+97s
+app-1  | 2026-12-05 11:46:12,490 | INFO | src.services.rag | RAG rerank | passes=1 | confidence=0.0476 | duration=0.30s
+app-1  | 2026-12-05 11:46:12,496 | INFO | src.services.rag | RAG context | chunks=2 | chars=4385 | duration=0.01s
+app-1  | 2026-12-05 11:46:12,496 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:12,595 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=14 | duration=0.10s
+app-1  | 2026-12-05 11:46:12,595 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.1
+00s
+app-1  | 2026-12-05 11:46:12,596 | INFO | src.services.rag | RAG evidence | passages=14 | duration=0.10s
+app-1  | 2026-12-05 11:46:12,596 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.generate | queue=0.000s
+app-1  | 2026-12-05 11:46:12,995 | INFO | src.ai.llm.qwen | LLM decode | stage=GENERATION_PROMPT | input_tokens=2005 | output_tokens=12 | limit=1
+2 | duration=0.399s
+app-1  | 2026-12-05 11:46:13,115 | INFO | src.ai.llm.qwen | LLM decode | stage=VERIFICATION_PROMPT | input_tokens=1190 | output_tokens=2 | limit=
+12 | duration=0.119s
+app-1  | 2026-12-05 11:46:13,115 | INFO | src.ai.llm.qwen | LLM grounded answer completed | duration=0.52s
+app-1  | 2026-12-05 11:46:13,116 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.generate | compute=0.520s
+app-1  | 2026-12-05 11:46:13,116 | INFO | src.services.rag | RAG generation | duration=0.52s
+app-1  | 2026-12-05 11:46:13,116 | INFO | src.services.rag | RAG completed | duration=1.36s | status=answered | confidence=0.0476
+app-1  | 2026-12-05 11:46:13,120 | INFO | api | POST /api/v1/chat/messages | status=200 | duration=1.92s
+app-1  | INFO:     172.19.0.2:51028 - "POST /api/v1/chat/messages HTTP/1.1" 200 OK
+app-1  | 2026-12-05 11:46:13,121 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.rewrite_query | queue=0.000s
+app-1  | 2026-12-05 11:46:13,181 | INFO | src.ai.llm.qwen | LLM decode | stage=INTENT_PROMPT | input_tokens=254 | output_tokens=2 | limit=12 | du
+ration=0.060s
+app-1  | 2026-12-05 11:46:13,181 | INFO | src.ai.llm.qwen | LLM query classification completed | duration=0.06s
+app-1  | 2026-12-05 11:46:13,182 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.rewrite_query | compute=0.060s
+app-1  | 2026-12-05 11:46:13,182 | INFO | src.services.rag | RAG rewrite | duration=0.06s
+app-1  | 2026-12-05 11:46:13,182 | INFO | src.middleware.ai_capacity | Model start | operation=QwenEmbeddingProvider.embed_query | queue=0.000s
+app-1  | 2026-12-05 11:46:13,288 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenEmbeddingProvider.embed_query | compute=0.106
+s
+app-1  | 2026-12-05 11:46:13,571 | INFO | src.services.rag | RAG retrieval | candidates=53 | same_query=True | duration=0.39s
+app-1  | 2026-12-05 11:46:13,571 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:13,892 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=53 | duration=0.32s
+app-1  | 2026-12-05 11:46:13,893 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.3
+21s
+app-1  | 2026-12-05 11:46:13,893 | INFO | src.services.rag | RAG rerank | passes=1 | confidence=0.0476 | duration=0.32s
+app-1  | 2026-12-05 11:46:13,898 | INFO | src.services.rag | RAG context | chunks=2 | chars=4385 | duration=0.01s
+app-1  | 2026-12-05 11:46:13,899 | INFO | src.middleware.ai_capacity | Model start | operation=CrossEncoderRerankerProvider.rerank | queue=0.000s
+app-1  | 2026-12-05 11:46:14,005 | INFO | src.ai.reranking.cross_encoder | Reranker finished | device=cuda | pairs=14 | duration=0.11s
+app-1  | 2026-12-05 11:46:14,005 | INFO | src.middleware.ai_capacity | Model finish | operation=CrossEncoderRerankerProvider.rerank | compute=0.1
+07s
+app-1  | 2026-12-05 11:46:14,006 | INFO | src.services.rag | RAG evidence | passages=14 | duration=0.11s
+app-1  | 2026-12-05 11:46:14,006 | INFO | src.middleware.ai_capacity | Model start | operation=QwenLLMProvider.generate | queue=0.000s
+app-1  | 2026-12-05 11:46:14,426 | INFO | src.ai.llm.qwen | LLM decode | stage=GENERATION_PROMPT | input_tokens=2005 | output_tokens=12 | limit=1
+2 | duration=0.419s
+app-1  | 2026-12-05 11:46:14,543 | INFO | src.ai.llm.qwen | LLM decode | stage=VERIFICATION_PROMPT | input_tokens=1190 | output_tokens=2 | limit=
+12 | duration=0.117s
+app-1  | 2026-12-05 11:46:14,544 | INFO | src.ai.llm.qwen | LLM grounded answer completed | duration=0.54s
+app-1  | 2026-12-05 11:46:14,544 | INFO | src.middleware.ai_capacity | Model finish | operation=QwenLLMProvider.generate | compute=0.538s
+app-1  | 2026-12-05 11:46:14,544 | INFO | src.services.rag | RAG generation | duration=0.54s
+app-1  | 2026-12-05 11:46:14,544 | INFO | src.services.rag | RAG completed | duration=1.42s | status=answered | confidence=0.0476
+app-1  | 2026-12-05 11:46:14,548 | INFO | api | POST /api/v1/chat/messages | status=200 | duration=1.43s
+app-1  | INFO:     172.19.0.2:51042 - "POST /api/v1/chat/messages HTTP/1.1" 200 OK
+
+
