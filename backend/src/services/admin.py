@@ -1,4 +1,11 @@
+import secrets
+import smtplib
+from email.message import EmailMessage
+import bcrypt
+from src.config import settings
+from src.exceptions import UserNotFoundException
 import math, string, hashlib, asyncio
+from sqlalchemy import text
 from uuid import uuid4
 from datetime import datetime, timezone
 from src.models.enums import UserRole, Status
@@ -465,6 +472,23 @@ class AdminService(BaseService):
         except DatabaseException as error:
             raise AdminStorageException from error 
 
+
+    async def get_notifications_summary(self):
+        try: 
+            search_new = (await self.db.messages.session.execute(
+                text("SELECT COUNT(*) FROM escalations WHERE work_status = 'new'")
+            )).scalar_one()
+            diag_open = (await self.db.messages.session.execute(
+                text("SELECT COUNT(*) FROM support_tickets WHERE status = 'open'")
+            )).scalar_one()
+            return {
+                "search_new": search_new,
+                "diag_open": diag_open,
+                "total_open": search_new + diag_open,
+            }
+        except DatabaseException as error:
+            raise AdminStorageException from error
+
     async def resolve_unanswered_cluster(self, data: UnansweredResolveRequest):
         document = DocumentAddSchema(
             title = data.title,
@@ -484,3 +508,66 @@ class AdminService(BaseService):
             raise AdminStorageException from error 
 
     
+    async def get_analytics_dashboard(self, days: int = 30):
+        try:
+            data = await self.db.messages.get_analytics_dashboard(days)
+            if self.embedding_provider is not None:
+                clusters = await self._build_semantic_clusters()
+                data["overview"]["open_clusters_count"] = len(clusters)
+                data["top_gaps"] = clusters[:5]
+            else:
+                fallback = await self.db.messages.get_unanswered_clusters(limit=5, offset=0)
+                data["top_gaps"] = fallback["items"]
+            return data
+        except DatabaseException as error:
+            raise AdminStorageException from error
+
+    @staticmethod
+    def _send_password_email(to_email: str, temp_password: str) -> bool:
+        if not settings.SMTP_HOST or not settings.SMTP_USER:
+            return False
+        msg = EmailMessage()
+        msg["Subject"] = "Временный пароль для входа в «Умный поиск»"
+        msg["From"] = settings.SMTP_FROM or settings.SMTP_USER
+        msg["To"] = to_email
+        msg.set_content(
+            f"Здравствуйте!\n\n"
+            f"Администратор сбросил ваш пароль в системе «Умный поиск».\n"
+            f"Ваш временный пароль: {temp_password}\n\n"
+            f"Используйте его для входа в систему."
+        )
+        with smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as server:
+            if settings.SMTP_PASSWORD:
+                server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+            server.send_message(msg)
+        return True
+
+    async def reset_user_password(self, user_id: int) -> dict:
+        try:
+            user = await self.db.users.get_one_or_none(id=user_id)
+            if user is None:
+                raise UserNotFoundException
+            temp_password = secrets.token_urlsafe(9)
+            hashed = bcrypt.hashpw(temp_password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+            await self.db.users.session.execute(
+                text("UPDATE users SET hashed_password = :hp, token_version = token_version + 1 WHERE id = :uid"),
+                {"hp": hashed, "uid": user_id},
+            )
+            await self.db.commit()
+        except UserNotFoundException:
+            raise
+        except DatabaseException as error:
+            await self.db.rollback()
+            raise AdminStorageException from error
+
+        email_sent = False
+        try:
+            email_sent = await asyncio.to_thread(self._send_password_email, user.email, temp_password)
+        except Exception:
+            email_sent = False
+
+        return {
+            "email": user.email,
+            "temporary_password": temp_password,
+            "email_sent": email_sent,
+        }

@@ -21,6 +21,7 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
+  const [tempPasswordInfo, setTempPasswordInfo] = useState(null);
   const [retry, setRetry] = useState(0);
   const dirty = viewing ? false : resolving ? Boolean(form.content?.trim()) : editing ? original && Object.keys(form).some((key) => form[key] !== original[key]) : Object.keys(blank).some((key) => form[key] !== blank[key]);
   const dialog = useRef(null); const locked = useRef(false); const closeRef = useRef(null);
@@ -57,10 +58,21 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
     locked.current = true; setBusy(true); setError("");
     try {
       const id = record?.id;
-      if (["archive", "restore", "refresh", "reindex"].includes(action)) await adminRequest(`documents/${id}/${action}`, { method: "POST" });
-      else if (action === "retry-notification") await adminRequest(`escalations/${id}/retry-notification`, { method: "POST" });
-      else if (action === "block" || action === "unblock") await adminRequest(`users/${id}`, { method: "PATCH", data: { is_active: action === "unblock" } });
-      else await adminRequest(resolving ? "analytics/unanswered/resolve" : importing ? "documents/import" : editing ? `${section}/${id}` : section, { method: editing ? "PATCH" : "POST", data });
+      if (["archive", "restore", "refresh", "reindex"].includes(action)) 
+        await adminRequest(`documents/${id}/${action}`, { method: "POST" });
+      else if (action === "retry-notification") 
+        await adminRequest(`escalations/${id}/retry-notification`, { method: "POST" });
+      else if (action === "block" || action === "unblock") 
+        await adminRequest(`users/${id}`, { method: "PATCH", data: { is_active: action === "unblock" } });
+      else if (action === "reset-password") {
+        const res = await adminRequest(`users/${id}/reset-password`, { method: "POST" });
+        setTempPasswordInfo(res);
+        setConfirmation(null);
+        return;
+      }
+      else 
+        await adminRequest(resolving ? "analytics/unanswered/resolve" : importing ? "documents/import" : editing ? `${section}/${id}` : section, { method: editing ? "PATCH" : "POST", data });
+      
       onSaved({ archive: "Документ убран из поиска.", restore: "Документ снова доступен в поиске.", refresh: "Документ обновлён из источника.", reindex: "Индекс обновлён.", block: "Доступ заблокирован. Старые сессии завершены.", unblock: "Доступ открыт. Пользователь может войти снова.", "retry-notification": "Уведомление отправлено." }[action] || (resolving ? "Ответ добавлен в базу знаний, вопрос закрыт." : section === "documents" ? "Документ сохранён и доступен в поиске." : "Изменения сохранены."));
     } catch (e) { setError(errorLabel(e)); setConfirmation(null); }
     finally { locked.current = false; setBusy(false); }
@@ -87,7 +99,15 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
   const self = section === "users" && record?.id === user.id;
   const archived = section === "documents" && record?.is_archived;
   const canSave = !viewing && !archived && !(self && section === "users") && (!editing || !!dirty);
-  const titles = { archive: "Убрать документ из поиска?", restore: "Вернуть документ в поиск?", refresh: "Заменить текст версией из источника?", reindex: "Перестроить индекс?", block: "Заблокировать доступ?", unblock: "Открыть доступ?" };
+  const titles = { 
+    archive: "Убрать документ из поиска?", 
+    restore: "Вернуть документ в поиск?", 
+    refresh: "Заменить текст версией из источника?", 
+    reindex: "Перестроить индекс?", 
+    "reset-password": "Сбросить пароль пользователя?",
+    block: "Заблокировать доступ?", 
+    unblock: "Открыть доступ?" 
+  };
   return <div className="ad-overlay"><section className="ad-dialog" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="ad-editor-title">
     <header className="ad-dialog-header"><h2 id="ad-editor-title">{importing ? "Добавить по ссылке" : section === "users" ? record?.email : SECTIONS[section].singular}</h2><button className="ad-close" disabled={busy} onClick={close} aria-label="Закрыть">×</button></header>
     <div className="ad-dialog-body">
@@ -120,8 +140,42 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
         {resolving && record?.sample_conversation_id && <details className="ad-details"><summary>Посмотреть пример диалога</summary><Messages conversationId={record.sample_conversation_id} /></details>}
         {section === "escalations" && <><details className="ad-details"><summary>Переписка</summary><Messages conversationId={record.conversation_id} /></details><div className="ad-delivery"><span>Уведомление VK: {DELIVERY[record.status]}</span>{record.status !== "sent" && <button className="ad-button" disabled={busy || !!dirty} onClick={() => perform("retry-notification")}>Повторить отправку</button>}</div></>}
         {editing && !confirmation && <div className="ad-advanced">
-          {section === "documents" && (archived ? <button className="ad-button ad-primary" disabled={busy} onClick={() => setConfirmation("restore")}>Вернуть в поиск</button> : <><div className="ad-action-line">{["confluence", "html"].includes(record.source_type) && <button className="ad-button" disabled={busy || !!dirty} onClick={() => setConfirmation("refresh")}>Обновить из источника</button>}<button className="ad-button" disabled={busy || !!dirty} onClick={() => setConfirmation("archive")}>В архив</button></div><details className="ad-details"><summary>Дополнительно</summary><button className="ad-button" disabled={busy || !!dirty} onClick={() => setConfirmation("reindex")}>Перестроить индекс</button></details></>)}
-          {section === "users" && !self && <button className={`ad-button ${record.is_active ? "ad-danger" : ""}`} disabled={busy || !!dirty} onClick={() => setConfirmation(record.is_active ? "block" : "unblock")}>{record.is_active ? "Заблокировать доступ" : "Открыть доступ"}</button>}
+          {section === "documents" && (archived ? 
+            <button className="ad-button ad-primary" disabled={busy} onClick={() => setConfirmation("restore")}>
+              Вернуть в поиск
+            </button>
+              : <><div className="ad-action-line">{["confluence", "html"].includes(record.source_type) && 
+            <button className="ad-button" disabled={busy || !!dirty} onClick={() => setConfirmation("refresh")}>
+              Обновить из источника</button>}
+            <button className="ad-button" disabled={busy || !!dirty} onClick={() => setConfirmation("archive")}>
+              В архив
+            </button>
+              </div>
+                <details className="ad-details">
+                  <summary>
+                    Дополнительно
+                  </summary>
+                  <button className="ad-button" disabled={busy || !!dirty} onClick={() => setConfirmation("reindex")}>
+                    Перестроить индекс
+                  </button>
+                </details></>)}
+          {section === "users" && !self && (
+            <div className="ad-action-line">
+              <button className="ad-button" type="button" disabled={busy || !!dirty} onClick={() => setConfirmation("reset-password")}>
+                🔑 Сбросить пароль и отправить на почту
+              </button>
+              <button className={`ad-button ${record.is_active ? "ad-danger" : ""}`} type="button" disabled={busy || !!dirty} onClick={() => setConfirmation(record.is_active ? "block" : "unblock")}>
+                {record.is_active ? "Заблокировать доступ" : "Открыть доступ"}
+              </button>
+            </div>
+          )}
+          {tempPasswordInfo && (
+            <div className="ad-tip" role="status" style={{ marginTop: 14 }}>
+              <strong>Пароль успешно сброшен!</strong>
+              <p style={{ margin: "6px 0" }}>Временный пароль для <code>{tempPasswordInfo.email}</code>: <strong style={{ fontSize: 15, userSelect: "all" }}>{tempPasswordInfo.temporary_password}</strong></p>
+              <small>{tempPasswordInfo.email_sent ? "✓ Письмо с паролем отправлено на почту сотрудника." : "⚠ SMTP не настроен в .env — передайте этот временный пароль сотруднику вручную."}</small>
+            </div>
+          )}
         </div>}
         </>}
         {confirmation && <div className="ad-confirm" role="alert"><h3>{titles[confirmation]}</h3><p>{confirmation === "archive" ? "Старые ответы и их источники сохранятся. Документ можно вернуть в поиск." : confirmation === "refresh" ? "Ручные правки будут заменены текстом из Confluence." : confirmation === "block" ? "Пользователь не сможет войти. Его текущие сессии перестанут действовать." : confirmation === "unblock" ? "Пользователь сможет войти заново со своим паролем." : "Подготовка документа к поиску может занять некоторое время."}</p><div className="ad-action-line"><button className="ad-button ad-primary" disabled={busy} onClick={() => perform(confirmation)}>Подтвердить</button><button className="ad-button" disabled={busy} onClick={() => setConfirmation(null)}>Отмена</button></div></div>}

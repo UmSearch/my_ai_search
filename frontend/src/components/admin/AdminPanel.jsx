@@ -1,17 +1,18 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isSourceUrl } from "../../knowledge";
-import { useEffect, useState } from "react";
 import { adminRequest } from "../../api/client";
 import { Icon } from "../Icons";
 import { ROLE_LABELS } from "../AuthScreen";
 import AdminEditor from "./AdminEditor";
+import AdminDashboard from "./AdminDashboard";
 import SupportWorkspace from "../SupportWorkspace";
 import "./admin.css";
 
 export const SECTIONS = {
+  dashboard: { title: "Аналитика", singular: "Аналитика", icon: "chart" },
   documents: { title: "База знаний", singular: "Документ", icon: "file" },
-  escalations: { title: "Обращения", singular: "Обращение", icon: "alert" },
-  unanswered: { title: "Без ответа", singular: "Вопрос без ответа", icon: "search" },
-  conversations: { title: "Диалоги", singular: "Диалог", icon: "chat" },
+  unanswered: { title: "Без ответа", singular: "Вопрос без ответа", icon: "alert" },
+  escalations: { title: "Обращения", singular: "Обращение", icon: "chat" },
   users: { title: "Пользователи", singular: "Пользователь", icon: "users" },
 };
 export const DELIVERY = { pending: "Не отправлено", sent: "Отправлено", failed: "Ошибка отправки" };
@@ -32,21 +33,97 @@ export function SafeLink({ url }) {
 }
 
 export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutError }) {
-  const [section, setSection] = useState("documents");
+  const isAdmin = user?.role === "admin";
+  const visibleSections = useMemo(
+    () => Object.entries(SECTIONS).filter(([key]) => isAdmin || key === "escalations"),
+    [isAdmin]
+  );
+  const [section, setSection] = useState(isAdmin ? "dashboard" : "escalations");
   const [busy, setBusy] = useState(false);
+  const [openTickets, setOpenTickets] = useState(0);
+  const [ticketAlert, setTicketAlert] = useState("");
+  const prevTicketsRef = useRef(null);
+
   useEffect(() => {
     if (!busy) return;
     const warn = (event) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy]);
+
+  useEffect(() => {
+    let active = true;
+    const poll = () => {
+      adminRequest("notifications/summary")
+        .then((data) => {
+          if (!active) return;
+          const total = data.total_open || 0;
+          if (prevTicketsRef.current !== null && total > prevTicketsRef.current) {
+            setTicketAlert(`Поступила новая заявка от кассира! Открытых обращений: ${total}`);
+          }
+          prevTicketsRef.current = total;
+          setOpenTickets(total);
+        })
+        .catch(() => {});
+    };
+    poll();
+    const timer = setInterval(poll, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+
   return <div className="ad-shell">
     <aside className="ad-sidebar">
-      <div className="ad-brand"><img src="/logo.png" alt="" /><div><strong>Умный поиск</strong><span>Управление</span></div></div>
-      <nav aria-label="Разделы">{Object.entries(SECTIONS).map(([key, item]) => <button key={key} disabled={busy} aria-current={section === key ? "page" : undefined} className={section === key ? "is-active" : ""} onClick={() => setSection(key)}><Icon name={item.icon} /><span>{item.title}</span></button>)}</nav>
-      <div className="ad-sidebar-bottom"><div className="ad-profile"><span className="ad-avatar">{user.email[0].toUpperCase()}</span><div><strong title={user.email}>{user.email}</strong><small>Администратор</small></div></div><button className="ad-back" disabled={busy} onClick={onBack}>← К поиску</button><button className="ad-logout" disabled={busy || logoutBusy} onClick={onLogout}>{logoutBusy ? "Выходим…" : "Выйти"}</button>{logoutError && <p role="alert">{logoutError}</p>}</div>
+      <div className="ad-brand">
+        <img src="/logo.png" alt="" />
+        <div>
+          <strong>Умный поиск</strong>
+          <span>{isAdmin ? "Управление" : "Поддержка IT"}</span>
+        </div>
+      </div>
+      <nav aria-label="Разделы">
+        {visibleSections.map(([key, item]) => (
+          <button
+            key={key}
+            disabled={busy}
+            aria-current={section === key ? "page" : undefined}
+            className={section === key ? "is-active" : ""}
+            onClick={() => setSection(key)}
+          >
+            <Icon name={item.icon} />
+            <span>{item.title}</span>
+            {key === "escalations" && openTickets > 0 && <Badge value="new">{openTickets}</Badge>}
+          </button>
+        ))}
+      </nav>
+      <div className="ad-sidebar-bottom">
+        <div className="ad-profile">
+          <span className="ad-avatar">{user.email[0].toUpperCase()}</span>
+          <div>
+            <strong title={user.email}>{user.email}</strong>
+            <small>{ROLE_LABELS[user.role] || user.role}</small>
+          </div>
+        </div>
+        {!isAdmin && <button className="ad-back" disabled={busy} onClick={onBack}>← К поиску</button>}
+        <button className="ad-logout" disabled={busy || logoutBusy} onClick={onLogout}>{logoutBusy ? "Выходим…" : "Выйти"}</button>
+        {logoutError && <p role="alert">{logoutError}</p>}
+      </div>
     </aside>
-    <main className="ad-main">{section === "escalations" ? <Appeals user={user} onBusy={setBusy} busy={busy} /> : <Resource key={section} section={section} user={user} onBusy={setBusy} />}</main>
+     <main className="ad-main">
+      {ticketAlert && (
+        <div className="ad-notice" role="status" style={{ margin: "16px 24px 0" }}>
+          🔔 {ticketAlert}
+          <button className="ad-button" type="button" onClick={() => { setSection("escalations"); setTicketAlert(""); }} style={{ marginLeft: 12 }}>Открыть</button>
+          <button aria-label="Закрыть уведомление" onClick={() => setTicketAlert("")}>×</button>
+        </div>
+      )}
+      {section === "dashboard" ? (
+        <AdminDashboard onNavigate={setSection} />
+      ) : section === "escalations" ? (
+        <Appeals user={user} onBusy={setBusy} busy={busy} />
+      ) : (
+        <Resource key={section} section={section} user={user} onBusy={setBusy} />
+      )}
+    </main>
   </div>;
 }
 
@@ -80,9 +157,10 @@ function Resource({ section, user, onBusy, compact = false }) {
     setLoading(true); setError("");
     const extra = section === "documents" ? `&archived=${filter === "archived"}` : section === "escalations" && filter ? `&work_status=${filter}` : "";
     const endpoint = section === "unanswered" ? "analytics/unanswered-clusters" : section;
+    const isAdmin = user?.role === "admin";
     Promise.all([
       adminRequest(`${endpoint}?limit=${limit}&offset=${offset}${extra}`, { signal: controller.signal }),
-      section === "unanswered" ? adminRequest("analytics/overview?days=30", { signal: controller.signal }) : Promise.resolve(null),
+      section === "unanswered" && isAdmin ? adminRequest("analytics/overview?days=30", { signal: controller.signal }) : Promise.resolve(null),
     ]).then(([data, stats]) => {
       if (!active) return;
       if (offset > 0 && offset >= data.total) { setOffset(Math.max(0, Math.floor((data.total - 1) / limit) * limit)); return; }

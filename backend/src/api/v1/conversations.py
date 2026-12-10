@@ -2,8 +2,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from src.api.dependencies import (
-    check_optional_session, get_current_user_data, ConversationServiceDep,
+    check_optional_session, get_current_user_data, ConversationServiceDep, DBDep, UserDataDep,
 )
+from src.schemas.escalations import EscalationSchema
 from src.schemas.messages import MessageSchema
 from src.schemas.conversations import ConversationSchema
 from src.exceptions import NoConversationFoundHTTPException, NoConversationFoundException
@@ -22,6 +23,10 @@ async def add_conversation(
     user = await get_current_user_data(conversation_service.db, token) if token else None
     return await conversation_service.create_conversation(user)
 
+
+@conversation_router.get("/my-escalations", response_model=list[EscalationSchema])
+async def get_my_escalations(user: UserDataDep, db: DBDep):
+    return await db.escalations.get_by_user_id(user.id)
 
 @conversation_router.get("/{conversation_id}/messages")
 async def get_messages_by_conversation_id(

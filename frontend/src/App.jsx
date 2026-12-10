@@ -11,8 +11,10 @@ import ChatArea from "./components/ChatArea";
 import DetailsPanel from "./components/DetailsPanel";
 
 import {
+  adminRequest,
   createConversation as createConversationRequest,
   getMessageHistory,
+  getMyEscalations,
   sendMessage as sendMessageRequest,
 } from "./api/client";
 
@@ -91,6 +93,17 @@ function mergeMessagesWithMeta(
 
 export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logoutError }) {
   const [supportOpen, setSupportOpen] = useState(false);
+  const [supportInitialView, setSupportInitialView] = useState("diagnosis");
+  const [resolvedTicketsCount, setResolvedTicketsCount] = useState(0);
+  const [replyBanner, setReplyBanner] = useState("");
+  const prevResolvedRef = useRef(null);
+  const [staffTicketsCount, setStaffTicketsCount] = useState(0);
+  const isStaff = ["admin", "it"].includes(user?.role);
+  const isKassir = Boolean(user) && !isStaff;
+  const [kassirTickets, setKassirTickets] = useState([]);
+  const [activeTicketId, setActiveTicketId] = useState(null);
+  const [kassirStatus, setKassirStatus] = useState({ canEscalate: false, canCancel: false, busy: false });
+  const workspaceActionsRef = useRef(null);
   const scope = `:${knowledgeSpace}${user ? `:user-${user.id}` : ""}`;
   const CONVERSATIONS_STORAGE_KEY = `ai-search-conversations-v4${scope}`;
   const ACTIVE_CONVERSATION_STORAGE_KEY = `ai-search-active-conversation-v4${scope}`;
@@ -184,6 +197,19 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
       document.documentElement.style.removeProperty("--mobile-top");
     };
   }, [isMobile]);
+
+    useEffect(() => {
+    if (!isStaff) return;
+    let active = true;
+    const loadCount = () => {
+      adminRequest("notifications/summary")
+        .then((data) => { if (active) setStaffTicketsCount(data.total_open || 0); })
+        .catch(() => {});
+    };
+    loadCount();
+    const timer = setInterval(loadCount, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, [isStaff]);
 
   useEffect(() => {
     if (!mobilePanelOpen) return;
@@ -297,6 +323,53 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
     );
   }, [activeConversationId]);
 
+  useEffect(() => {
+    if (!user || isStaff) return;
+    let active = true;
+    const checkReplies = () => {
+      Promise.all([
+        getMyEscalations().catch(() => []),
+        fetch("/api/v1/support/tickets?queue=false&limit=50", { credentials: "include" }).then(r => r.ok ? r.json() : []).catch(() => []),
+      ]).then(([escList, ticketList]) => {
+        if (!active) return;
+        const resolvedEsc = escList.filter(e => ["resolved", "closed"].includes(e.work_status) && e.resolution).length;
+        const resolvedDiag = ticketList.filter(t => t.status === "resolved").length;
+        const totalResolved = resolvedEsc + resolvedDiag;
+        if (prevResolvedRef.current !== null && totalResolved > prevResolvedRef.current) {
+          setReplyBanner("Специалист ответил на ваше обращение!");
+        }
+        prevResolvedRef.current = totalResolved;
+        setResolvedTicketsCount(totalResolved);
+        const merged = [
+          ...ticketList.map(t => ({
+            id: t.id,
+            source: "diagnosis",
+            number: String(t.id).slice(0, 4).toUpperCase(),
+            title: t.details?.problem || "Обращение в поддержку",
+            model: t.details?.environment || "Касса",
+            status: t.status,
+            hasReply: t.status === "resolved",
+            created_at: t.created_at,
+          })),
+          ...escList.map(e => ({
+            id: e.id,
+            source: "search",
+            number: String(e.id).slice(0, 4).toUpperCase(),
+            title: e.question,
+            model: "Поиск",
+            status: ["resolved", "closed"].includes(e.work_status) ? "resolved" : e.work_status === "in_progress" ? "in_progress" : "open",
+            hasReply: ["resolved", "closed"].includes(e.work_status) && Boolean(e.resolution),
+            resolution: e.resolution,
+            created_at: e.created_at,
+          })),
+        ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        setKassirTickets(merged);
+      });
+    };
+    checkReplies();
+    const timer = setInterval(checkReplies, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, [user, isStaff]);
 
   const activeConversation =
     useMemo(() => {
@@ -681,14 +754,32 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
   }
 
 
-  return (
+    return (
     <div className="app-shell">
-      {!isMobile && <button className="support-launch" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>}
-      {supportOpen && user && <SupportWorkspace user={user} onClose={() => setSupportOpen(false)} />}
+      {!isMobile && !isKassir && user?.role !== "it" && <button className="support-launch" onClick={() => { if (!user) return onLogin(); setSupportInitialView("diagnosis"); setSupportOpen(true); }}>Техподдержка</button>}
+      {supportOpen && user && !isKassir && <SupportWorkspace user={user} initialView={supportInitialView} onClose={() => setSupportOpen(false)} />}
 
       <Sidebar
         onAdmin={() => { setMobilePanel(null); onAdmin?.(); }}
+        onOpenTickets={() => { setMobilePanel(null); workspaceActionsRef.current?.openMine(); }}
+        resolvedCount={resolvedTicketsCount}
+        staffTicketsCount={staffTicketsCount}
+        isKassir={isKassir}
+        kassirTickets={kassirTickets}
+        activeTicketId={activeTicketId}
+        kassirStatus={kassirStatus}
+        onSelectTicket={(ticket) => {
+          setMobilePanel(null);
+          setActiveTicketId(ticket.id);
+          workspaceActionsRef.current?.openTicket(ticket);
+        }}
+        onKassirAction={(action) => {
+          setMobilePanel(null);
+          setActiveTicketId(null);
+          workspaceActionsRef.current?.[action]?.();
+        }}
         user={user}
+
         onLogin={onLogin}
         onLogout={onLogout}
         logoutBusy={logoutBusy}
@@ -735,6 +826,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
         className={[
           "workspace",
 
+          isStaff &&
           detailsOpen &&
           detailsPinned
             ? "workspace--details-pinned"
@@ -747,100 +839,99 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
             <button type="button" aria-label="Открыть историю диалогов" aria-controls="history-panel" aria-expanded={mobilePanel === "history"} onClick={() => setMobilePanel("history")}>☰</button>
             <strong>Умный поиск</strong>
             <button type="button" className="mobile-details-button" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>
-            <button type="button" className="mobile-details-button" aria-controls="details-panel" aria-expanded={mobilePanel === "details"} onClick={() => setMobilePanel("details")}>Источники</button>
+            {isStaff && <button type="button" className="mobile-details-button" aria-controls="details-panel" aria-expanded={mobilePanel === "details"} onClick={() => setMobilePanel("details")}>Источники</button>}
           </header>
 
-          {/*
-            Заголовок полностью убран.
-            Никаких "Что находится..."
-            и никаких подписей под ним.
-          */}
+        {replyBanner && (
+          <div className="ad-notice" role="status" style={{ margin: "12px 20px 0" }}>
+            <span>🔔 {replyBanner}</span>
+            <button type="button" className="ad-button" onClick={() => { setReplyBanner(""); workspaceActionsRef.current?.openMine(); }}>Посмотреть ответ</button>
+          </div>
+        )}
 
+        {isKassir ? (
+          <SupportWorkspace
+            user={user}
+            mainScreen
+            actionsRef={workspaceActionsRef}
+            onStateChange={setKassirStatus}
+            onClose={() => {}}
+          />
+        ) : (
           <ChatArea
             key={activeConversationId || "new"}
+            user={user}
             messages={messages}
-
             sending={sending}
-
-            loading={
-              loadingMessages
-            }
-
-            onSend={
-              handleSendMessage
-            }
-
-            scrollTargetId={
-              scrollTargetId
-            }
-
-            onScrollTargetHandled={() =>
-              setScrollTargetId(
-                null
-              )
-            }
+            loading={loadingMessages}
+            onSend={handleSendMessage}
+            scrollTargetId={scrollTargetId}
+            onScrollTargetHandled={() => setScrollTargetId(null)}
           />
+        )}
+
 
         </section>
+        
+          {isStaff && <>
+          <button
+            type="button"
+
+            className={[
+              "details-handle",
+
+              detailsOpen
+                ? "is-open"
+                : "",
+            ].join(" ")}
+
+            onClick={() =>
+              setDetailsOpen(
+                (current) =>
+                  !current
+              )
+            }
+
+            title={
+              detailsOpen
+                ? "Скрыть панель"
+                : "Показать панель"
+            }
+          >
+            {detailsOpen
+              ? "›"
+              : "‹"}
+          </button>
 
 
-        <button
-          type="button"
+          <DetailsPanel
+            mobile={isMobile}
+            onClose={() => setMobilePanel(null)}
+            user={user}
+            open={
+              isMobile ? mobilePanel === "details" : detailsOpen
+            }
 
-          className={[
-            "details-handle",
+            pinned={
+              detailsPinned
+            }
 
-            detailsOpen
-              ? "is-open"
-              : "",
-          ].join(" ")}
+            onTogglePin={() =>
+              setDetailsPinned(
+                (current) =>
+                  !current
+              )
+            }
 
-          onClick={() =>
-            setDetailsOpen(
-              (current) =>
-                !current
-            )
-          }
+            messages={
+              messages
+            }
 
-          title={
-            detailsOpen
-              ? "Скрыть панель"
-              : "Показать панель"
-          }
-        >
-          {detailsOpen
-            ? "›"
-            : "‹"}
-        </button>
-
-
-        <DetailsPanel
-          mobile={isMobile}
-          onClose={() => setMobilePanel(null)}
-          open={
-            isMobile ? mobilePanel === "details" : detailsOpen
-          }
-
-          pinned={
-            detailsPinned
-          }
-
-          onTogglePin={() =>
-            setDetailsPinned(
-              (current) =>
-                !current
-            )
-          }
-
-          messages={
-            messages
-          }
-
-          onSelectHistoryMessage={(messageId) => { setMobilePanel(null); setScrollTargetId(messageId); }}
-        />
+            onSelectHistoryMessage={(messageId) => { setMobilePanel(null); setScrollTargetId(messageId); }}
+          />
+        </>}
 
       </main>
-
 
       {aboutOpen && (
         <div

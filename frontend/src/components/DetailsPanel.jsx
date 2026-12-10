@@ -207,7 +207,6 @@ function collectEscalations(
         ) {
           question =
             messages[i];
-
           break;
         }
       }
@@ -223,7 +222,6 @@ function collectEscalations(
           question?.id ||
           null,
       });
-
     }
   );
 
@@ -257,13 +255,10 @@ function Section({
           </span>
         </div>
 
-
         <Chevron
           open={open}
         />
-
       </button>
-
 
       {open && (
         <div className="details-section__content">
@@ -284,6 +279,7 @@ export default function DetailsPanel({
   onTogglePin,
   messages,
   onSelectHistoryMessage,
+  user,
 }) {
   const [sections, setSections] =
     useState({
@@ -321,7 +317,6 @@ export default function DetailsPanel({
     setSections(
       (current) => ({
         ...current,
-
         [name]:
           !current[name],
       })
@@ -338,11 +333,9 @@ export default function DetailsPanel({
       inert={!open ? true : undefined}
       className={[
         "details-panel",
-
         open
           ? "is-open"
           : "",
-
         pinned
           ? "is-pinned"
           : "",
@@ -357,10 +350,8 @@ export default function DetailsPanel({
 
         <button
           type="button"
-
           className={[
             "details-pin",
-
             pinned
               ? "is-active"
               : "",
@@ -380,15 +371,12 @@ export default function DetailsPanel({
             pinned={pinned}
           />
         </button>
-
       </div>
 
 
       <div className="details-content">
-
-
         <Section
-          title="Источники"
+          title={user?.role === "it" ? "Документы" : "Источники"}
           count={sources.length}
 
           open={
@@ -464,75 +452,70 @@ export default function DetailsPanel({
                   </button>
                 )
               )}
-
             </div>
           )}
 
         </Section>
 
+        {user?.role !== "it" && (
+          <Section
+            title="Эскалации"
+            count={escalations.length}
 
-        <Section
-          title="Эскалации"
-          count={escalations.length}
+            open={
+              sections.escalations
+            }
 
-          open={
-            sections.escalations
-          }
+            onToggle={() =>
+              toggle(
+                "escalations"
+              )
+            }
+          >
 
-          onToggle={() =>
-            toggle(
-              "escalations"
-            )
-          }
-        >
+            {escalations.length === 0 ? (
+              <div className="details-empty">
+                Эскалаций нет.
+              </div>
+            ) : (
+              <div className="escalation-list">
 
-          {escalations.length === 0 ? (
-            <div className="details-empty">
-              Эскалаций нет.
-            </div>
-          ) : (
-            <div className="escalation-list">
+                {escalations.map(
+                  (item) => (
+                    <button
+                      key={item.id}
 
-              {escalations.map(
-                (item) => (
-                  <button
-                    key={item.id}
+                      type="button"
 
-                    type="button"
+                      className="escalation-row"
 
-                    className="escalation-row"
-
-                    onClick={() => {
-                      if (
-                        item.questionId
-                      ) {
-                        onSelectHistoryMessage(
+                      onClick={() => {
+                        if (
                           item.questionId
-                        );
-                      }
-                    }}
-                  >
+                        ) {
+                          onSelectHistoryMessage(
+                            item.questionId
+                          );
+                        }
+                      }}
+                    >
 
-                    <span>
-                      Передано специалистам
-                    </span>
+                      <span>
+                        Передано специалистам
+                      </span>
 
-                    <strong>
-                      {item.question}
-                    </strong>
+                      <strong>
+                        {item.question}
+                      </strong>
 
-                  </button>
-                )
-              )}
-
-            </div>
-          )}
-
-        </Section>
-
-
+                    </button>
+                  )
+                )}
+              </div>
+            )}
+          </Section>
+        )}
       </div>
-
     </aside>
   );
 }

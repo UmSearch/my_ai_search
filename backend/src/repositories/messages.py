@@ -1,7 +1,7 @@
 from uuid import UUID
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import String, case, cast, desc, func, select, text, update
 
 from src.models.messages import MessageORM
 from src.repositories.base import BaseRepository
@@ -227,5 +227,148 @@ class MessageRepository(BaseRepository):
         rows = (await self._execute(query)).mappings().all()
         return [dict(row) for row in rows]
 
+    async def get_analytics_dashboard(self, days: int = 30):
+        since = datetime.now(timezone.utc) - timedelta(days=days)
+
+        unit = "hour" if days == 1 else "day"
+        bucket_expr = func.date_trunc(unit, self.model.created_at)
+
+        query = select(
+            bucket_expr.label("bucket"),
+            func.count(self.model.id).filter(self.model.response_meta["status"].astext == "answered").label("answered_count"),
+            func.count(self.model.id).filter(self.model.response_meta["status"].astext.in_(["not_found", "error"])).label("problems")
+        ).where(self.model.role == Role.assistant, self.model.created_at >= since).group_by(bucket_expr).order_by(bucket_expr)
+
+        rows = (await self._execute(query)).mappings().all()
+        timeline = []
+
+        for row in rows:
+            label = row["bucket"].strftime("%H:00") if days == 1 else row["bucket"].strftime("%d.%m")
+            timeline.append({"label": label, "bucket": row["bucket"], "answered": row["answered_count"], "problems": row["problems"]})
+
+        spike_alert = None 
+        if timeline:
+            avg = sum(p["problems"] for p in timeline) / len(timeline)
+            worst = max(timeline, key=lambda p: p["problems"])
+
+            if worst["problems"] >= 2 and worst["problems"] > avg * 1.4:
+                q_expr = func.coalesce(self.model.response_meta["question"].astext, "Нераспознанный запрос")
+
+                top_q = select(q_expr).where(
+                    self.model.role == Role.assistant, 
+                    self.model.response_meta["status"].astext.in_(["not_found", "error"]), 
+                    bucket_expr == worst["bucket"]
+                ).group_by(q_expr).order_by(func.count().desc()).limit(1)
+
+                top_q_val = (await self._execute(top_q)).scalar_one_or_none()
+
+                spike_alert = {"time": worst["label"], "problems_count": worst["problems"], "top_question": top_q_val or "Неизвестный запрос"}
+
+        hour_expr = func.extract("hour", self.model.created_at)
+        hr_query = select(
+            hour_expr.label("hr"),
+            func.count(self.model.id).label("total"),
+            func.count(self.model.id).filter(self.model.response_meta["status"].astext.in_(["not_found", "error"])).label("problems"),
+        ).where(self.model.role == Role.assistant, self.model.created_at >= since).group_by(hour_expr)
 
 
+        hr_rows = (await self._execute(hr_query)).mappings().all()
+        hr_map = {int(r["hr"]) : r for r in hr_rows}
+        hourly_distribution = []
+
+        for h in range(24):
+            item = hr_map.get(h)
+            hourly_distribution.append({"hour": f"{h:02d}:00", 
+                                        "total": item["total"] if item else 0, 
+                                        "problems": item["problems"] if item else 0})
+
+        content_low = func.lower(self.model.content)
+        model_expr = case(
+            (content_low.like("%атол%") | content_low.like("%atol%"), "АТОЛ"),
+            (content_low.like("%пирит%") | content_low.like("%pirit%"), "Пирит 2Ф"),
+            (content_low.like("%вики%") | content_low.like("%viki%"), "Вики Принт"),
+            else_="Общие вопросы",
+        )
+
+        eq_query = select(
+            model_expr.label("name"), 
+            func.count(self.model.id).label("count")
+        ).where(
+            self.model.role == Role.user, 
+            self.model.created_at >= since
+        ).group_by(model_expr).order_by(func.count(self.model.id).desc())
+
+        eq_rows = (await self._execute(eq_query)).mappings().all()
+
+        eq_map = [dict(r) for r in eq_rows]
+
+        docs_count = (
+            await self._execute(text("SELECT COUNT(*) FROM documents WHERE is_archived = false"))
+        ).scalar_one()
+
+        esc_stats = (
+            await self._execute(text("""
+                SELECT
+                    COUNT(*) FILTER (WHERE work_status = 'new') AS new_cnt,
+                    COUNT(*) FILTER (WHERE work_status = 'in_progress') AS work_cnt,
+                    COUNT(*) FILTER (WHERE work_status IN ('resolved', 'closed')) AS done_cnt
+                FROM escalations
+            """))
+        ).mappings().one()
+
+        diag_stats = (
+            await self._execute(text("""
+                SELECT
+                    COUNT(*) FILTER (WHERE status = 'open') AS new_cnt,
+                    COUNT(*) FILTER (WHERE status = 'in_progress') AS work_cnt,
+                    COUNT(*) FILTER (WHERE status = 'resolved') AS done_cnt
+                FROM support_tickets
+            """))
+        ).mappings().one()
+
+        tickets_by_status = [
+            {"status": "Новые", "count": esc_stats["new_cnt"] + diag_stats["new_cnt"]},
+            {"status": "В работе", "count": esc_stats["work_cnt"] + diag_stats["work_cnt"]},
+            {"status": "Решённые", "count": esc_stats["done_cnt"] + diag_stats["done_cnt"]},
+        ]
+
+        spec_res = await self._execute(text("""
+            SELECT u.email,
+                   COALESCE(e.cnt, 0) + COALESCE(t.cnt, 0) AS total_tickets,
+                   COALESCE(e.done, 0) + COALESCE(t.done, 0) AS resolved_tickets
+            FROM users u
+            LEFT JOIN (
+                SELECT assigned_to, COUNT(*) AS cnt, COUNT(*) FILTER (WHERE work_status IN ('resolved', 'closed')) AS done
+                FROM escalations WHERE assigned_to IS NOT NULL GROUP BY assigned_to
+            ) e ON e.assigned_to = u.id
+            LEFT JOIN (
+                SELECT assigned_to, COUNT(*) AS cnt, COUNT(*) FILTER (WHERE status = 'resolved') AS done
+                FROM support_tickets WHERE assigned_to IS NOT NULL GROUP BY assigned_to
+            ) t ON t.assigned_to = u.id
+            WHERE u.role IN ('it', 'admin') AND u.is_active = true
+            ORDER BY resolved_tickets DESC, total_tickets DESC
+        """))
+        specialists_load = [
+            {"email": r[0], "total": r[1], "resolved": r[2]}
+            for r in spec_res.all()
+        ]
+
+        for item in timeline:
+            item.pop("bucket", None)
+
+        overview = await self.get_analytics_overview(days)
+
+        return {
+            "overview": {
+                **overview,
+                "active_documents_count": docs_count,
+                "total_tickets": sum(item["count"] for item in tickets_by_status),
+                "open_tickets": tickets_by_status[0]["count"] + tickets_by_status[1]["count"],
+            },
+            "spike_alert": spike_alert,
+            "timeline": timeline,
+            "hourly_distribution": hourly_distribution,
+            "equipment_breakdown": eq_map,
+            "tickets_by_status": tickets_by_status,
+            "specialists_load": specialists_load,
+        }

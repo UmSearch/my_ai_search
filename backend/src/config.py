@@ -9,18 +9,28 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
+    # DB
     DB_NAME: str
     DB_HOST: str
     DB_PORT: int
     DB_USER: str
     DB_PASS: str
+    # SMTP
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 465
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    # JWT
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int
+    # VK
     VK_TOKEN: str = ""
     VK_PEER_ID: int = 0
     VK_API_VERSION: str = "5.199"
     VK_GROUP_ID: int = 0
+    # OTHER
     MODE: Literal["test", "local", "dev", "prod"]
     ENABLE_DOCS: bool = False
     LOAD_SEARCH_MODELS: bool = True

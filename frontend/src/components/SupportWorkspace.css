@@ -131,3 +131,64 @@
   .support-composer:has(.support-primary) { flex-wrap: wrap; }
   .support-composer:has(.support-primary) textarea { flex-basis: 100%; }
 }
+
+/* =========================================================
+   FULLSCREEN MAIN WORKSPACE FOR KASSIR
+   ========================================================= */
+
+.support-panel--main {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.support-panel--main .support-thread--start {
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.support-panel--main .support-thread--start .support-reply > p:first-child {
+  font-size: clamp(26px, 3.2vw, 34px);
+}
+
+.support-panel--main .support-thread--start .support-choices {
+  gap: 14px;
+  margin-top: 26px;
+}
+
+.support-panel--main .support-thread--start .support-choices button {
+  min-height: 54px;
+  padding: 14px 18px;
+  font-size: 15px;
+  font-weight: 500;
+  background: #ffffff;
+  border: 1px solid #d5e3dc;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(12, 66, 50, 0.04);
+}
+
+.support-panel--main .support-thread--start .support-choices button:hover:not(:disabled) {
+  border-color: var(--green-700);
+  background: var(--green-050);
+}
+
+.support-panel--main .support-footer {
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+  border-top: 0;
+  padding-bottom: 24px;
+}
+
+.support-panel--main .support-composer {
+  min-height: 56px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 10px 30px rgba(13, 68, 51, 0.07);
+}
+
