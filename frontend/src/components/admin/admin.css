@@ -450,3 +450,13 @@
     grid-template-columns: repeat(3, 1fr) !important;
   }
 }
+
+/* Карточка обращения (эскалации) */
+.ad-question-card { margin-bottom: 18px; padding: 14px 16px; background: #f6faf8; border: 1px solid #dce8e0; border-radius: 14px; }
+.ad-question-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; color: #688573; }
+.ad-question-card .ad-question { margin: 0; }
+.ad-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.ad-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.ad-pill--new { background: #fff4e0; color: #8a5a00; }
+.ad-pill--wip { background: #e8f1ff; color: #1d4ed8; }
+.ad-pill--done { background: #e3f5ec; color: #0b6e45; }

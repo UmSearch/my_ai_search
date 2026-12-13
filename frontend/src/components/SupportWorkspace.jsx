@@ -7,6 +7,17 @@ import { pendingForSession, outgoingMessage } from "./supportPending";
 import "./SupportWorkspace.css";
 
 const STATUS = { open: "Новая", in_progress: "В работе", resolved: "Решена" };
+const STATUS_META = {
+  open: { label: "Новая", cls: "tk-pill--new" },
+  in_progress: { label: "В работе", cls: "tk-pill--wip" },
+  resolved: { label: "Решена", cls: "tk-pill--done" },
+};
+const TICKET_SECTIONS = [
+  { title: "Проблема", keys: ["problem", "environment", "impact"], tone: "" },
+  { title: "Уже известные данные", keys: ["paper_facts", "diagnostic_facts", "receipt_facts", "performed_checks", "completed_procedures", "attempts", "check_result", "observations"], tone: "" },
+  { title: "Гипотезы и что нужно уточнить", keys: ["hypotheses", "unknowns"], tone: "tk-card--warn" },
+  { title: "Обновления и дополнения", keys: ["problem_changes", "fact_changes", "additional_context"], tone: "" },
+];
 const LABELS = { paper_facts: "Условия работы с бумагой", diagnostic_facts: "Уточнённые данные", problem_changes: "Изменения проблемы", performed_checks: "Выполненные проверки", receipt_facts: "Факты о кассе", completed_procedures: "Пройденные процедуры", problem: "Проблема", environment: "Окружение", impact: "Влияние", attempts: "Проверки", check_result: "Результат проверки", hypotheses: "Гипотезы — не подтверждены", unknowns: "Нужно уточнить", additional_context: "Дополнение", observations: "Ответы на вопросы", fact_changes: "Уточнения фактов", resolution: "Результат" };
 
 function readStorage(key) {
@@ -33,6 +44,24 @@ export function ReplyText({ text }) {
     }
     return <p key={index}>{line}</p>;
   })}{sources.length > 0 && <details className="support-references"><summary>Источники ({sources.length})</summary><Sources sources={sources} /></details>}</div>;
+}
+
+function TicketPill({ status }) {
+  const meta = STATUS_META[status] || { label: STATUS[status] || status, cls: "tk-pill--new" };
+  return <span className={`tk-pill ${meta.cls}`}>{meta.label}</span>;
+}
+
+function TicketSections({ details = {} }) {
+  const sections = TICKET_SECTIONS
+    .map(section => ({ ...section, rows: section.keys.filter(key => details[key] != null && details[key] !== "" && !(Array.isArray(details[key]) && details[key].length === 0)) }))
+    .filter(section => section.rows.length > 0);
+  if (!sections.length) return <article className="tk-card"><p className="tk-empty">Собранных данных пока нет — специалист уточнит детали в чате.</p></article>;
+  return <>{sections.map(section => (
+    <article className={`tk-card${section.tone ? ` ${section.tone}` : ""}`} key={section.title}>
+      <h4>{section.title}</h4>
+      <dl className="tk-rows">{section.rows.map(key => <div key={key}><dt>{LABELS[key] || key}</dt><dd><FactValue value={details[key]} /></dd></div>)}</dl>
+    </article>
+  ))}</>;
 }
 
 function FactValue({ value }) {
@@ -321,31 +350,67 @@ export default function SupportWorkspace({
           </form>}
         </footer>
       </> : <div className="support-ticket-view">{busy && <p role="status">Загрузка…</p>}{selectedSearchEsc ? <>
-        <button type="button" onClick={() => { setSelectedSearchEsc(null); setView("diagnosis"); }}>← К выбору кассы</button>
-        <h3>Обращение № {selectedSearchEsc.number}</h3>
-        <p>{selectedSearchEsc.hasReply ? "Решено" : "Ожидает ответа"} · {new Date(selectedSearchEsc.created_at).toLocaleString()}</p>
-        <dl className="support-facts">
-          <div><dt>Вопрос</dt><dd>{selectedSearchEsc.title}</dd></div>
-        </dl>
-        {selectedSearchEsc.resolution ? (
-          <p className="support-resolution"><strong>Ответ специалиста:</strong> {selectedSearchEsc.resolution}</p>
-        ) : (
-          <p>Специалист скоро рассмотрит ваше обращение и добавит ответ.</p>
-        )}
+        <button type="button" className="tk-back" onClick={() => { setSelectedSearchEsc(null); setView("diagnosis"); }}>← К списку заявок</button>
+        <article className="tk-card tk-card--head">
+          <div className="tk-head-row">
+            <span className={`tk-pill ${["resolved", "closed"].includes(selectedSearchEsc.work_status) ? "tk-pill--done" : selectedSearchEsc.work_status === "in_progress" ? "tk-pill--wip" : "tk-pill--new"}`}>{["resolved", "closed"].includes(selectedSearchEsc.work_status) ? "Решено" : selectedSearchEsc.work_status === "in_progress" ? "В работе" : "Ожидает ответа"}</span>
+            <code className="tk-id">№ {selectedSearchEsc.number}</code>
+            <time className="tk-date">{new Date(selectedSearchEsc.created_at).toLocaleString()}</time>
+          </div>
+          <h3 className="tk-problem">{selectedSearchEsc.question || selectedSearchEsc.title}</h3>
+          {selectedSearchEsc.resolution
+            ? <div className="tk-answer"><h4>Ответ специалиста</h4><p>{selectedSearchEsc.resolution}</p></div>
+            : <p className="tk-empty">Специалист рассмотрит обращение и добавит ответ здесь.</p>}
+        </article>
       </> : detail ? <>
-        <button type="button" disabled={busy} onClick={() => setDetail(null)}>← К списку</button>
-        <h3>Заявка {detail.id}</h3><p>{STATUS[detail.status]} · {new Date(detail.created_at).toLocaleString()} · Исполнитель: {detail.assigned_to || "не назначен"}</p>
-        <dl className="support-facts">{Object.entries(detail.details).filter(([key]) => key in LABELS).map(([key, value]) => <div key={key}><dt>{LABELS[key] || key}</dt><dd><FactValue value={value} /></dd></div>)}</dl>
-        <Sources sources={detail.details.sources} />
-        {detail.resolution && <p className="support-resolution"><strong>Решение:</strong> {detail.resolution}</p>}
-        {staff && <form onSubmit={event => { event.preventDefault(); run(async () => { await request(`/support/tickets/${detail.id}`, { method: "PATCH", body: JSON.stringify({ ...edit, version: detail.version, assign_to_me: true }) }); await openTicket(detail.id); await loadTickets(); }); }}>
-          <label htmlFor="support-ticket-status">Статус</label><select id="support-ticket-status" disabled={busy} value={edit.status} onChange={event => setEdit({ ...edit, status: event.target.value })}>{Object.entries(STATUS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>
-          <label htmlFor="support-resolution">Решение (обязательно для закрытия)</label><textarea id="support-resolution" maxLength={4000} required={edit.status === "resolved"} value={edit.resolution} onChange={event => setEdit({ ...edit, resolution: event.target.value })} />
-          <label htmlFor="support-comment">Комментарий, видимый автору заявки</label><textarea id="support-comment" maxLength={2000} value={edit.comment} onChange={event => setEdit({ ...edit, comment: event.target.value })} />
-          <button className="support-primary" disabled={busy}>Сохранить и назначить на себя</button><button type="button" disabled={busy} onClick={() => run(() => openTicket(detail.id))}>Обновить карточку</button>
+        <button type="button" className="tk-back" disabled={busy} onClick={() => setDetail(null)}>← К списку заявок</button>
+        <article className="tk-card tk-card--head">
+          <div className="tk-head-row">
+            <TicketPill status={detail.status} />
+            <code className="tk-id">№ {String(detail.id).slice(0, 8)}</code>
+            <time className="tk-date">{new Date(detail.created_at).toLocaleString()}</time>
+          </div>
+          <h3 className="tk-problem">{detail.details?.problem || "Обращение в техподдержку"}</h3>
+          <p className="tk-assignee">{detail.assigned_to ? <>Исполнитель: <strong>{detail.assigned_to}</strong></> : "Исполнитель не назначен — возьмите заявку в работу."}</p>
+        </article>
+        <TicketSections details={detail.details} />
+        {detail.details?.sources?.length > 0 && <details className="tk-card"><summary>Документы-источники · {detail.details.sources.length}</summary><Sources sources={detail.details.sources} /></details>}
+        {detail.resolution && <article className="tk-card tk-card--done"><h4>Решение</h4><p className="tk-resolution-text">{detail.resolution}</p></article>}
+        {staff && <form className="tk-card tk-staff-form" onSubmit={event => { event.preventDefault(); run(async () => { await request(`/support/tickets/${detail.id}`, { method: "PATCH", body: JSON.stringify({ ...edit, version: detail.version, assign_to_me: true }) }); await openTicket(detail.id); await loadTickets(); }); }}>
+          <h4>Ваш ответ пользователю</h4>
+          <div className="tk-seg" role="radiogroup" aria-label="Статус заявки">
+            {Object.entries(STATUS_META).map(([value, meta]) => (
+              <label className={`tk-seg-item${edit.status === value ? " is-active" : ""}`} key={value}>
+                <input type="radio" name="tk-status" value={value} checked={edit.status === value} disabled={busy} onChange={event => setEdit({ ...edit, status: event.target.value })} />
+                {meta.label}
+              </label>
+            ))}
+          </div>
+          <label htmlFor="support-resolution">Решение{edit.status === "resolved" ? " (обязательно)" : " — что помогло решить проблему"}</label>
+          <textarea id="support-resolution" maxLength={4000} required={edit.status === "resolved"} placeholder="Например: заменили рулон, лента встала ровно…" value={edit.resolution} onChange={event => setEdit({ ...edit, resolution: event.target.value })} />
+          <label htmlFor="support-comment">Комментарий для пользователя</label>
+          <textarea id="support-comment" maxLength={2000} placeholder="Виден пользователю в его заявке" value={edit.comment} onChange={event => setEdit({ ...edit, comment: event.target.value })} />
+          <div className="tk-form-actions">
+            <button className="support-primary" disabled={busy}>Сохранить и взять в работу</button>
+            <button type="button" disabled={busy} onClick={() => run(() => openTicket(detail.id))}>Обновить данные</button>
+          </div>
         </form>}
-        <h3>История изменений</h3>{detail.events.map(event => <p key={event.id}>{new Date(event.created_at).toLocaleString()} · {STATUS[event.payload.status]} · {event.payload.comment || event.payload.resolution || "Заявка зарегистрирована"}</p>)}
-        <details><summary>Диалог диагностики</summary>{detail.history.map((message, index) => <p key={index}><strong>{message.role === "user" ? "Пользователь" : "Диагност"}:</strong> {message.content}</p>)}</details>
+        {detail.history?.length > 0 && <details className="tk-card"><summary>Диалог диагностики · {detail.history.length} сообщ.</summary>
+          <div className="support-conversation tk-transcript">{detail.history.map((message, index) => (
+            <article key={index} className={`support-message support-message--${message.role}`}>{message.role === "user" ? <p>{message.content}</p> : <ReplyText text={message.content} />}</article>
+          ))}</div>
+        </details>}
+        {detail.events?.length > 0 && <details className="tk-card" open><summary>История изменений · {detail.events.length}</summary>
+          <ol className="tk-timeline">{detail.events.map(event => (
+            <li key={event.id}>
+              <time>{new Date(event.created_at).toLocaleString()}</time>
+              <div>
+                {event.payload?.status ? <TicketPill status={event.payload.status} /> : <span className="tk-pill tk-pill--new">Заявка создана</span>}
+                {(event.payload?.comment || event.payload?.resolution) && <p>{event.payload.comment || event.payload.resolution}</p>}
+              </div>
+            </li>
+          ))}</ol>
+        </details>}
           </> : <>
       <div className="support-list-tools">
         {mainScreen && (
@@ -357,14 +422,18 @@ export default function SupportWorkspace({
         <button disabled={busy} onClick={() => run(() => loadTickets())}>Обновить</button>
       </div>
         {!tickets.length && <p>Заявок пока нет.</p>}
-        {tickets.map(ticket => <button className="support-ticket-card" key={ticket.id} disabled={busy} onClick={() => run(() => openTicket(ticket.id))}><span>{STATUS[ticket.status]} · {new Date(ticket.created_at).toLocaleString()}</span><strong>{ticket.details.problem || "Обращение в поддержку"}</strong><small>{ticket.id}</small></button>)}
+        {tickets.map(ticket => <button className="support-ticket-card tk-row" key={ticket.id} disabled={busy} onClick={() => run(() => openTicket(ticket.id))}>
+          <span className="tk-row-top"><TicketPill status={ticket.status} /><time className="tk-date">{new Date(ticket.created_at).toLocaleString()}</time></span>
+          <strong>{ticket.details?.problem || "Обращение в поддержку"}</strong>
+          <small>№ {String(ticket.id).slice(0, 8)} · {ticket.assigned_to ? `исполнитель: ${ticket.assigned_to}` : "не назначен"}</small>
+        </button>)}
         {view === "mine" && searchEscalations.length > 0 && <>
           <h4 style={{ margin: "20px 0 8px" }}>Обращения из поиска</h4>
           {searchEscalations.map(item => (
-            <div className="support-ticket-card" key={item.id} style={{ cursor: "default" }}>
-              <span>{["resolved", "closed"].includes(item.work_status) ? "✓ Решено" : item.work_status === "in_progress" ? "В работе" : "Ожидает"} · {new Date(item.created_at).toLocaleString()}</span>
+            <div className="support-ticket-card tk-row" key={item.id}>
+              <span className="tk-row-top"><span className={`tk-pill ${["resolved", "closed"].includes(item.work_status) ? "tk-pill--done" : item.work_status === "in_progress" ? "tk-pill--wip" : "tk-pill--new"}`}>{["resolved", "closed"].includes(item.work_status) ? "Решено" : item.work_status === "in_progress" ? "В работе" : "Ожидает ответа"}</span><time className="tk-date">{new Date(item.created_at).toLocaleString()}</time></span>
               <strong>{item.question}</strong>
-              {item.resolution ? <p className="support-resolution" style={{ marginTop: 8 }}><strong>Ответ специалиста:</strong> {item.resolution}</p> : <small>Специалист скоро ответит</small>}
+              {item.resolution ? <p className="tk-answer-inline">💬 {item.resolution}</p> : <small>Специалист скоро ответит</small>}
             </div>
           ))}
         </>}        

@@ -130,7 +130,13 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
             {!self && <p className="ad-helper">После смены роли потребуется войти заново.</p>}
             <div className="ad-document-meta"><Badge value={record.is_active ? "sent" : "failed"}>{record.is_active ? "Доступ открыт" : "Доступ заблокирован"}</Badge></div>
           </> : <>
-            <h3 className="ad-question">{record.question}</h3>
+            <div className="ad-question-card">
+              <div className="ad-question-meta">
+                <span className={`ad-pill ${["resolved", "closed"].includes(record.work_status) ? "ad-pill--done" : record.work_status === "in_progress" ? "ad-pill--wip" : "ad-pill--new"}`}>{WORK[record.work_status] || record.work_status}</span>
+                <span className="ad-question-owner">{record.assigned_to ? record.assigned_to === user.id ? "Вы уже в работе" : "Уже взята в работу другим специалистом" : "Ответственный не назначен"}</span>
+              </div>
+              <h3 className="ad-question">{record.question}</h3>
+            </div>
             <div className="ad-action-line"><button type="button" className="ad-button" disabled={busy || !!dirty || (record.work_status === "in_progress" && record.assigned_to === user.id)} onClick={() => perform("save", { assigned_to: user.id, work_status: "in_progress" })}>Взять в работу</button></div>
             <label className="ad-field"><span>Ответственный</span><select value={form.assigned_to} onChange={(e) => change("assigned_to", e.target.value)}><option value="">Не назначен</option>{form.assigned_to && !specialists.some((p) => String(p.id) === form.assigned_to) && <option value={form.assigned_to}>Недоступный сотрудник — выберите другого</option>}{specialists.map((p) => <option key={p.id} value={p.id}>{p.email}{p.id === user.id ? " (вы)" : ""}</option>)}</select></label>
             <label className="ad-field"><span>Статус</span><select value={form.work_status} onChange={(e) => change("work_status", e.target.value)}>{Object.entries(WORK).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -138,7 +144,7 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
           </>}
         </fieldset></form>
         {resolving && record?.sample_conversation_id && <details className="ad-details"><summary>Посмотреть пример диалога</summary><Messages conversationId={record.sample_conversation_id} /></details>}
-        {section === "escalations" && <><details className="ad-details"><summary>Переписка</summary><Messages conversationId={record.conversation_id} /></details><div className="ad-delivery"><span>Уведомление VK: {DELIVERY[record.status]}</span>{record.status !== "sent" && <button className="ad-button" disabled={busy || !!dirty} onClick={() => perform("retry-notification")}>Повторить отправку</button>}</div></>}
+        {section === "escalations" && <><details className="ad-details" open><summary>Переписка с сотрудником</summary><Messages conversationId={record.conversation_id} /></details><div className="ad-delivery"><span>Уведомление VK: {DELIVERY[record.status]}</span>{record.status !== "sent" && <button className="ad-button" disabled={busy || !!dirty} onClick={() => perform("retry-notification")}>Повторить отправку</button>}</div></>}
         {editing && !confirmation && <div className="ad-advanced">
           {section === "documents" && (archived ? 
             <button className="ad-button ad-primary" disabled={busy} onClick={() => setConfirmation("restore")}>
