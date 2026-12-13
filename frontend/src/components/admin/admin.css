@@ -460,3 +460,10 @@
 .ad-pill--new { background: #fff4e0; color: #8a5a00; }
 .ad-pill--wip { background: #e8f1ff; color: #1d4ed8; }
 .ad-pill--done { background: #e3f5ec; color: #0b6e45; }
+
+/* Подсказка RAG по заявке (ИТ/админ) */
+.ad-rag-suggestion { border: 1px solid #cfe4d8; background: #f2faf6; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.ad-rag-head { font-weight: 600; color: #0d8064; margin-bottom: 6px; font-size: 13px; }
+.ad-rag-suggestion p { margin: 0 0 8px; white-space: pre-wrap; font-size: 13px; }
+.ad-rag-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.ad-rag-sources a, .ad-rag-sources span { font-size: 12px; color: #0d8064; background: #fff; border: 1px solid #cfe4d8; border-radius: 6px; padding: 2px 8px; text-decoration: none; }

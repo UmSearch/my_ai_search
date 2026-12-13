@@ -153,6 +153,31 @@ export function healthCheck() {
   return request("/health")
 }
 
+
+export function getBranding() {
+  return request("/branding", { cache: "no-store" })
+}
+
+
+// White-label: применяем настройки бренда при старте приложения.
+// При ошибке молча остаёмся по умолчанию — демо не должно падать.
+request("/branding")
+  .then((branding) => {
+    if (!branding) return
+    if (branding.product_name) {
+      document.title = branding.tagline
+        ? `${branding.product_name} — ${branding.tagline}`
+        : branding.product_name
+    }
+    if (branding.primary_color) {
+      document.documentElement.style.setProperty(
+        "--brand-primary",
+        branding.primary_color
+      )
+    }
+  })
+  .catch(() => {})
+
 export function getCurrentUser() {
   return request("/auth/me", { cache: "no-store", signal: AbortSignal.timeout(10000) })
 }

@@ -1,7 +1,7 @@
 from uuid import UUID
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
-from src.api.dependencies import AdminIdDep, StaffIdDep, AdminServiceDep
+from src.api.dependencies import AdminIdDep, StaffIdDep, AdminServiceDep, rag_serviceDep
 from src.schemas.admin import (
     Page,
     DocumentCreate,
@@ -115,6 +115,31 @@ async def get_escalations(
         return await service.get_escalations(limit, offset, work_status)
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error
+
+
+@admin_router.get("/escalations/{escalation_id}/rag-suggestion")
+async def escalation_rag_suggestion(
+    staff_id: StaffIdDep, service: AdminServiceDep, rag_service: rag_serviceDep, escalation_id: UUID
+):
+    """Черновик ответа по заявке из базы знаний: специалист не гуглит, а правит готовое."""
+    try:
+        escalation = await service.get_escalation_by_id(escalation_id)
+    except NoEscalationFoundException as error:
+        raise NoEscalationFoundHTTPException from error
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+    try:
+        result = await rag_service.answer(escalation.question)
+    except Exception as error:  # noqa: BLE001 — модель недоступна/исчерпан бюджет
+        raise HTTPException(
+            503, detail="База знаний временно недоступна. Попробуйте позже."
+        ) from error
+    return {
+        "status": result.status.value,
+        "answer": result.answer,
+        "confidence": result.confidence,
+        "sources": [{"title": s.title, "url": s.url} for s in result.sources],
+    }
 
 
 @admin_router.get("/escalations/{escalation_id}", response_model=EscalationSchema)

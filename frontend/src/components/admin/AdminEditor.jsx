@@ -23,6 +23,8 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
   const [confirmation, setConfirmation] = useState(null);
   const [tempPasswordInfo, setTempPasswordInfo] = useState(null);
   const [retry, setRetry] = useState(0);
+  const [rag, setRag] = useState(null);
+  const [ragBusy, setRagBusy] = useState(false);
   const dirty = viewing ? false : resolving ? Boolean(form.content?.trim()) : editing ? original && Object.keys(form).some((key) => form[key] !== original[key]) : Object.keys(blank).some((key) => form[key] !== blank[key]);
   const dialog = useRef(null); const locked = useRef(false); const closeRef = useRef(null);
   function close() { if (!locked.current && (!dirty || window.confirm("Закрыть без сохранения?"))) onClose(); }
@@ -92,6 +94,17 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
     if (editing && !Object.keys(data).length) return;
     perform("save", data);
   }
+  async function askRag() {
+    if (!record?.id || ragBusy) return;
+    setRagBusy(true); setRag(null); setError("");
+    try {
+      setRag(await adminRequest(`escalations/${record.id}/rag-suggestion`));
+    } catch (e) {
+      setError(e.userMessage || "Не удалось получить подсказку из базы знаний.");
+    } finally {
+      setRagBusy(false);
+    }
+  }
   function field(key, title, options = {}) {
     const { multiline, ...attrs } = options;
     return <label className="ad-field" key={key}><span>{title}</span>{multiline ? <textarea value={form[key] || ""} onChange={(e) => change(key, e.target.value)} required rows={key === "content" ? 16 : 3} {...attrs} /> : <input value={form[key] || ""} onChange={(e) => change(key, e.target.value)} required {...attrs} />}</label>;
@@ -137,7 +150,21 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
               </div>
               <h3 className="ad-question">{record.question}</h3>
             </div>
-            <div className="ad-action-line"><button type="button" className="ad-button" disabled={busy || !!dirty || (record.work_status === "in_progress" && record.assigned_to === user.id)} onClick={() => perform("save", { assigned_to: user.id, work_status: "in_progress" })}>Взять в работу</button></div>
+            <div className="ad-action-line"><button type="button" className="ad-button" disabled={busy || !!dirty || (record.work_status === "in_progress" && record.assigned_to === user.id)} onClick={() => perform("save", { assigned_to: user.id, work_status: "in_progress" })}>Взять в работу</button><button type="button" className="ad-button" disabled={ragBusy} onClick={askRag}>{ragBusy ? "Ищем в базе знаний…" : "💡 Подсказка из базы знаний"}</button></div>
+            {rag && (
+              <div className="ad-rag-suggestion">
+                <div className="ad-rag-head">💡 База знаний{rag.confidence != null ? ` · уверенность ${Math.round(rag.confidence * 100)}%` : ""}</div>
+                {rag.answer ? <>
+                  <p>{rag.answer}</p>
+                  {Boolean(rag.sources?.length) && (
+                    <div className="ad-rag-sources">
+                      {rag.sources.map((s, i) => s.url ? <a key={i} href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : <span key={i}>{s.title}</span>)}
+                    </div>
+                  )}
+                  <button type="button" className="ad-button ad-primary" onClick={() => change("resolution", rag.answer)}>Вставить в итог обращения</button>
+                </> : <p>По этому вопросу в базе знаний нет подтверждённого ответа — отвечайте по переписке с сотрудником.</p>}
+              </div>
+            )}
             <label className="ad-field"><span>Ответственный</span><select value={form.assigned_to} onChange={(e) => change("assigned_to", e.target.value)}><option value="">Не назначен</option>{form.assigned_to && !specialists.some((p) => String(p.id) === form.assigned_to) && <option value={form.assigned_to}>Недоступный сотрудник — выберите другого</option>}{specialists.map((p) => <option key={p.id} value={p.id}>{p.email}{p.id === user.id ? " (вы)" : ""}</option>)}</select></label>
             <label className="ad-field"><span>Статус</span><select value={form.work_status} onChange={(e) => change("work_status", e.target.value)}>{Object.entries(WORK).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             {field("resolution", "Итог обращения", { multiline: true, maxLength: 4000, required: ["resolved", "closed"].includes(form.work_status), placeholder: "Что сделали или почему закрыли обращение" })}

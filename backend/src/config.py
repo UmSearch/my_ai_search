@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = ""
+
+    # White-label branding (перепродажа под другого клиента)
+    BRAND_PRODUCT_NAME: str = "AI Search"
+    BRAND_COMPANY_NAME: str = ""
+    BRAND_TAGLINE: str = "Умный поиск по базе знаний"
+    BRAND_LOGO_URL: str = ""
+    BRAND_PRIMARY_COLOR: str = ""
     # JWT
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str
