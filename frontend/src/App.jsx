@@ -16,6 +16,7 @@ import {
   getMessageHistory,
   getMyEscalations,
   sendMessage as sendMessageRequest,
+  streamMessage as streamMessageRequest,
 } from "./api/client";
 
 import "./styles.css";
@@ -608,15 +609,56 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
       : { question, choiceId, id: crypto.randomUUID() };
     outgoingRequests.current[conversationId] = outgoing;
 
+    const temporaryAssistantId = `temp-assistant-${outgoing.id}`;
+    let receivedDelta = false;
+    const placeholder = (content) => ({
+      id: temporaryAssistantId,
+      conversation_id: conversationId,
+      role: "assistant",
+      content,
+      created_at: new Date().toISOString(),
+      status: null,
+      sources: [],
+      confidence: null,
+    });
+    const showPhase = (text) => {
+      if (!text || receivedDelta) return;
+      setMessages((current) =>
+        current.some((m) => m.id === temporaryAssistantId)
+          ? current.map((m) => (m.id === temporaryAssistantId ? { ...m, content: text } : m))
+          : [...current, placeholder(text)]
+      );
+    };
+    const appendDelta = (text) => {
+      if (!text) return;
+      receivedDelta = true;
+      setMessages((current) =>
+        current.some((m) => m.id === temporaryAssistantId)
+          ? current.map((m) => (m.id === temporaryAssistantId ? { ...m, content: m.content + text } : m))
+          : [...current, placeholder(text)]
+      );
+    };
 
     try {
-      const data =
-        await sendMessageRequest(
+      let data;
+      try {
+        data = await streamMessageRequest(
+          conversationId,
+          question,
+          outgoing.choiceId,
+          outgoing.id,
+          { onPhase: showPhase, onDelta: appendDelta }
+        );
+      } catch (streamError) {
+        // Стрим не удался — откатываемся на обычный запрос (идемпотентен по request_id).
+        setMessages((current) => current.filter((m) => m.id !== temporaryAssistantId));
+        data = await sendMessageRequest(
           conversationId,
           question,
           outgoing.choiceId,
           outgoing.id
         );
+      }
 
 
       const assistantText =
@@ -659,7 +701,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
       setMessages(
         (current) => [
-          ...current,
+          ...current.filter((m) => m.id !== temporaryAssistantId),
           assistantMessage,
         ]
       );
@@ -698,6 +740,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
       }
 
     } catch (error) {
+      setMessages((current) => current.filter((m) => m.id !== temporaryAssistantId));
       if (error.status === 409) {
         delete outgoingRequests.current[conversationId];
         const history = await getMessageHistory(conversationId);

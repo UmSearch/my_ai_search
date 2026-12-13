@@ -30,7 +30,7 @@ class ChatService(BaseService):
         self.rag_service = rag_service
         self.escalation_service = escalation_service
 
-    async def send_message(self, data: ChatRequest, user=None) -> ChatResponse:
+    async def send_message(self, data: ChatRequest, user=None, progress=None) -> ChatResponse:
         stored = await ConversationService(self.db).accessible_state(
             data.conversation_id, user, for_update=True
         )
@@ -90,7 +90,7 @@ class ChatService(BaseService):
             )
         )
         try:
-            result = await self.rag_service.answer(data.message)
+            result = await self.rag_service.answer(data.message, progress=progress)
         except TimeoutError as ex:
             logger.warning("RAG model budget exhausted | conversation_id=%s", data.conversation_id)
             raise AIServiceUnavailableException from ex
