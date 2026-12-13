@@ -45,6 +45,15 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 COPY . .
 
 
+# Небольшая гигиена: приложение не должно работать от root.
+RUN useradd --create-home --shell /usr/sbin/nologin appuser \
+    && mkdir -p /cache/huggingface \
+    && chown -R appuser:appuser /backend /cache
+
+
+USER appuser
+
+
 EXPOSE 8000
 
 

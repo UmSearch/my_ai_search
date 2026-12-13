@@ -42,7 +42,11 @@ class Settings(BaseSettings):
         "http://localhost:18081",
         "http://localhost:5173",
     ]
-    model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", extra="ignore")
+    # .env может лежать и в корне репозитория, и внутри backend/
+    model_config = SettingsConfigDict(
+        env_file=(BASE_DIR.parent / ".env", BASE_DIR / ".env"),
+        extra="ignore",
+    )
 
     @property
     def DB_URL(self) -> URL:
