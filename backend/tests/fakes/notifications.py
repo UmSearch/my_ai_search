@@ -17,12 +17,14 @@ class FakeNotificationProvider(NotificationProvider):
         question: str,
         conversation_id: UUID,
         reason: str,
-        created_at: datetime
+        created_at: datetime,
+        peer_ids: list[int] | None = None
     ):
         self.called = True
         self.question = question
         self.conversation_id = conversation_id
         self.reason = reason
+        self.peer_ids = peer_ids
 
 
 class FailNotificationProvider(NotificationProvider):
@@ -35,7 +37,8 @@ class FailNotificationProvider(NotificationProvider):
         question: str,
         conversation_id: UUID,
         reason: str,
-        created_at: datetime
+        created_at: datetime,
+        peer_ids: list[int] | None = None
     ):
         self.called = True
 

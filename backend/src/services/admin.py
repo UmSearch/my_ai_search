@@ -16,6 +16,7 @@ from src.models.documents import DocumentORM
 from src.models.users import UsersORM
 from src.exceptions import NotificationRetryException
 from src.services.base import BaseService
+from src.services.escalation import collect_notification_peers
 from src.ai.ingestion.base import KnowledgeSource
 from src.schemas.documents import DocumentAddSchema
 from src.schemas.admin import DocumentImport
@@ -77,7 +78,12 @@ class AdminService(BaseService):
                 or ("role" in values and values["role"] != UserRole.admin)
             ):
                 raise AdminConflictException
-            if any(getattr(existing, key) != value for key, value in values.items()):
+            # vk_peer_id — контактные данные, смена не должна выбивать сотрудника из сессии
+            if any(
+                getattr(existing, key) != value
+                for key, value in values.items()
+                if key != "vk_peer_id"
+            ):
                 values["token_version"] = existing.token_version + 1
             saved = await self.db.users.edit(values, id=user_id)
             await self.db.commit()
@@ -416,11 +422,15 @@ class AdminService(BaseService):
             if self.notification_provider is None:
                 raise NotificationRetryException
             try:
+                peers = await collect_notification_peers(
+                    self.db, self.notification_provider
+                )
                 await self.notification_provider.send_escalation(
                     question=current.question,
                     reason=current.reason,
                     conversation_id=current.conversation_id,
                     created_at=current.created_at,
+                    peer_ids=peers,
                 )
             except Exception as error:
                 await self.db.escalations.edit(

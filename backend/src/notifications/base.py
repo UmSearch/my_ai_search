@@ -9,6 +9,7 @@ class NotificationProvider(ABC):
         question: str,
         conversation_id: UUID,
         reason: str,
-        created_at: datetime
+        created_at: datetime,
+        peer_ids: list[int] | None = None
     ) -> None:
         pass

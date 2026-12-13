@@ -1,4 +1,4 @@
-from sqlalchemy import String, Boolean, Integer, text
+from sqlalchemy import String, Boolean, Integer, BigInteger, text
 
 from src.database import Base
 from sqlalchemy.orm import Mapped, mapped_column
@@ -17,3 +17,4 @@ class UsersORM(Base):
     email: Mapped[str] = mapped_column(String(100), unique=True)
     role: Mapped[UserRole] = mapped_column(nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(150))
+    vk_peer_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

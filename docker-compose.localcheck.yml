@@ -1,0 +1,6 @@
+# Временный override для локальной проверки без GPU и без загрузки моделей.
+services:
+  app:
+    gpus: !reset []
+    environment:
+      LOAD_SEARCH_MODELS: 'false'

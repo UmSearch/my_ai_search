@@ -117,8 +117,11 @@ async def reset(session) -> int:
 async def seed(session) -> None:
     hashed = bcrypt.hashpw(PASSWORD.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
     users = {}
-    for email, role in USERS:
-        user = UsersORM(email=email, role=role, hashed_password=hashed)
+    for index, (email, role) in enumerate(USERS):
+        # Демо-VK ID: в админке уstaff зазвенит «колокольчик», а в списке
+        # ответственных появится пометка «· VK».
+        vk_peer = 200000001 + index if role.value in ("it", "admin") else None
+        user = UsersORM(email=email, role=role, hashed_password=hashed, vk_peer_id=vk_peer)
         session.add(user)
         users[email] = user
     await session.flush()

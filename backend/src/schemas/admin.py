@@ -80,6 +80,7 @@ class DocumentImport(AdminInput):
 class UserPatch(PatchInput):
     role: UserRole | None = None
     is_active: bool | None = None
+    vk_peer_id: int | None = None
 
 
 class EscalationPatch(AdminInput):

@@ -3,7 +3,7 @@ import { adminRequest } from "../../api/client";
 import { ROLE_LABELS } from "../AuthScreen";
 import { DELIVERY, WORK, SECTIONS, dateLabel, errorLabel, SafeLink, Badge } from "./AdminPanel";
 
-const blank = { title: "", content: "", source_url: "", url: "", role: "kassir", assigned_to: "", resolution: "", work_status: "new" };
+const blank = { title: "", content: "", source_url: "", url: "", role: "kassir", assigned_to: "", resolution: "", work_status: "new", vk_peer_id: "" };
 export default function AdminEditor({ section, editor, user, onBusy, onClose, onSaved }) {
     const editing = editor.mode === "edit";
   const viewing = editor.mode === "view";
@@ -85,12 +85,12 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
       perform("save", { cluster_key: record.cluster_key, title: form.title, content: form.content, source_url: form.source_url });
       return;
     }
-    const keys = importing ? ["url"] : section === "documents" ? (editing ? ["title", "content"] : ["title", "content", "source_url"]) : section === "users" ? ["role"] : ["assigned_to", "work_status", "resolution"];
+    const keys = importing ? ["url"] : section === "documents" ? (editing ? ["title", "content"] : ["title", "content", "source_url"]) : section === "users" ? ["role", "vk_peer_id"] : ["assigned_to", "work_status", "resolution"];
     if (section === "escalations") {
       if (form.work_status === "in_progress" && !form.assigned_to) { setError("Выберите ответственного."); return; }
       if (["resolved", "closed"].includes(form.work_status) && !form.resolution.trim()) { setError("Кратко напишите, чем закончилось обращение."); return; }
     }
-    const data = Object.fromEntries(keys.filter((key) => !editing || form[key] !== original[key]).map((key) => [key, key === "assigned_to" ? (form[key] ? Number(form[key]) : null) : form[key]]));
+    const data = Object.fromEntries(keys.filter((key) => !editing || form[key] !== original[key]).map((key) => [key, ["assigned_to", "vk_peer_id"].includes(key) ? (form[key] ? Number(form[key]) : null) : form[key]]));
     if (editing && !Object.keys(data).length) return;
     perform("save", data);
   }
@@ -141,6 +141,8 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
           </> : section === "users" ? <>
             <label className="ad-field"><span>Роль</span><select value={form.role} disabled={self} onChange={(e) => change("role", e.target.value)}>{Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             {!self && <p className="ad-helper">После смены роли потребуется войти заново.</p>}
+            <label className="ad-field"><span>VK ID для уведомлений</span><input type="number" min={1} value={form.vk_peer_id ?? ""} onChange={(e) => change("vk_peer_id", e.target.value)} placeholder="peer_id пользователя или сообщества ВК" /></label>
+            <p className="ad-helper">Если заполнено — сотрудник получает уведомления об эскалациях в ВК наряду с дефолтным получателем из .env.</p>
             <div className="ad-document-meta"><Badge value={record.is_active ? "sent" : "failed"}>{record.is_active ? "Доступ открыт" : "Доступ заблокирован"}</Badge></div>
           </> : <>
             <div className="ad-question-card">
@@ -165,7 +167,7 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
                 </> : <p>По этому вопросу в базе знаний нет подтверждённого ответа — отвечайте по переписке с сотрудником.</p>}
               </div>
             )}
-            <label className="ad-field"><span>Ответственный</span><select value={form.assigned_to} onChange={(e) => change("assigned_to", e.target.value)}><option value="">Не назначен</option>{form.assigned_to && !specialists.some((p) => String(p.id) === form.assigned_to) && <option value={form.assigned_to}>Недоступный сотрудник — выберите другого</option>}{specialists.map((p) => <option key={p.id} value={p.id}>{p.email}{p.id === user.id ? " (вы)" : ""}</option>)}</select></label>
+            <label className="ad-field"><span>Ответственный</span><select value={form.assigned_to} onChange={(e) => change("assigned_to", e.target.value)}><option value="">Не назначен</option>{form.assigned_to && !specialists.some((p) => String(p.id) === form.assigned_to) && <option value={form.assigned_to}>Недоступный сотрудник — выберите другого</option>}{specialists.map((p) => <option key={p.id} value={p.id}>{p.email}{p.id === user.id ? " (вы)" : ""}{p.vk_peer_id ? " · VK" : ""}</option>)}</select></label>
             <label className="ad-field"><span>Статус</span><select value={form.work_status} onChange={(e) => change("work_status", e.target.value)}>{Object.entries(WORK).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             {field("resolution", "Итог обращения", { multiline: true, maxLength: 4000, required: ["resolved", "closed"].includes(form.work_status), placeholder: "Что сделали или почему закрыли обращение" })}
           </>}
