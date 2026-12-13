@@ -7,7 +7,6 @@ from src.models.messages import MessageORM
 from src.repositories.base import BaseRepository
 from src.repositories.mappers.mappers import MessageDataMapper
 
-from sqlalchemy import String, cast, desc, func, select, update 
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from src.models.conversations import ConversationORM
 from src.models.enums import Role 

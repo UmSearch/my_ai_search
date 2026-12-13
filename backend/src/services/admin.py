@@ -376,8 +376,8 @@ class AdminService(BaseService):
 
         unique_texts = list({r["question"].strip() for r in rows if r["question"].strip()})
 
-        for text in unique_texts:
-            norm_text = self._clean_question(text)
+        for raw_question in unique_texts:
+            norm_text = self._clean_question(raw_question)
 
             if norm_text not in _QUESTION_EMBEDDING_CACHE:
                 vec = await asyncio.to_thread(self.embedding_provider.embed_query, norm_text)

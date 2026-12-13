@@ -18,6 +18,10 @@
 - Стриминг ответов чата (SSE): `POST /api/v1/chat/messages/stream` отдаёт фазы
   пайплайна, затем поблочный вывод проверенного ответа. Фронт печатает ответ
   постепенно и при сбое стрима автоматически откатывается на `/chat/messages`.
+- Prometheus-метрики: `GET /api/v1/metrics` (счётчики запросов и длительность,
+  in-memory, без внешних зависимостей) + rate-limit 10 попыток/мин на
+  `/auth/login` и `/auth/register` (429 с `Retry-After`).
+- CI: шаг линтера `ruff check --select E9,F` перед автотестами.
 - `GET /api/v1/health/ready` — readiness-зонд: 503, пока модели не загружены.
 - `deploy/backup-db.sh` — бэкап БД через `pg_dump` с ротацией (14 последних).
 - CI: при пуше тега `v*` создаётся GitHub Release с автозаметками.

@@ -20,6 +20,7 @@ from src.middleware.logging import RequestLoggingMiddleware
 from src.exceptions import BaseHTTPException
 from src.config import settings
 from src.middleware.ai_capacity import AICapacityMiddleware
+from src.api.v1.metrics import MetricsMiddleware, RateLimitMiddleware
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -55,6 +56,8 @@ app.add_middleware(CORSMiddleware,
     )
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(AICapacityMiddleware)
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(MetricsMiddleware)
 app.include_router(main_router)
 
 @app.exception_handler(BaseHTTPException)

@@ -73,6 +73,12 @@ jobs:
           pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
           pip install --no-cache-dir -r backend/requirements-ai.txt
 
+      - name: Линтер (ruff)
+        working-directory: backend
+        run: |
+          pip install --no-cache-dir "ruff>=0.17"
+          ruff check --select E9,F src
+
       - name: Подготовка тестовой БД и миграций
         env:
           PGPASSWORD: ml_password
