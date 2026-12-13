@@ -107,6 +107,19 @@
 .support-composer:focus-within { border-color: var(--green-700); }
 .support-composer textarea { flex: 1; min-width: 0; margin: 0; padding: 8px; border: none; border-radius: 10px; resize: none; line-height: 1.45; max-height: 6em; field-sizing: content; }
 .support-composer textarea:focus-visible { outline: none; }
+.support-photo-button { background: transparent; color: var(--green-700); }
+.support-photo-draft { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+.support-photo-draft li { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.support-photo-draft span { min-width: 0; overflow-wrap: anywhere; }
+.support-ticket-photos { display: flex; flex-wrap: wrap; gap: 10px; }
+.support-ticket-photos img {
+  display: block;
+  width: 140px;
+  height: 100px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
 .support-primary, .support-panel .support-send { font-weight: 600; }
 .support-panel .support-primary, .support-panel .support-send { background: var(--green-800); color: white; border-color: transparent; }
 .support-panel .support-primary:hover:not(:disabled), .support-panel .support-send:hover:not(:disabled) { background: var(--green-950); }

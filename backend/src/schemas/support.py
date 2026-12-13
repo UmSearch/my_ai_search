@@ -3,6 +3,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from src.schemas.support_photo import MAX_SUPPORT_PHOTOS, SupportPhoto
 
 TicketStatus = Literal["open", "in_progress", "resolved"]
 
@@ -13,6 +14,7 @@ class SupportMessage(BaseModel):
     request_id: UUID = Field(default_factory=uuid4)
     choice_id: str | None = Field(default=None, max_length=80)
     action: Literal["send_with_details", "send_without_details"] | None = None
+    photos: list[SupportPhoto] = Field(default_factory=list, max_length=MAX_SUPPORT_PHOTOS)
 
     @field_validator("message")
     @classmethod

@@ -67,6 +67,31 @@ class SupportRepository:
             {"id": ticket_id},
         )
 
+    async def add_ticket_photos(self, ticket_id, photos):
+        await self.session.execute(
+            text(
+                "INSERT INTO support_ticket_photos (id, ticket_id, media_type, content) "
+                "VALUES (:id, :ticket, :media_type, :content)"
+            ),
+            [
+                {"id": uuid4(), "ticket": ticket_id, "media_type": media_type, "content": content}
+                for media_type, content in photos
+            ],
+        )
+
+    async def list_ticket_photos(self, ticket_id):
+        rows = await self.session.execute(
+            text("SELECT id FROM support_ticket_photos WHERE ticket_id=:ticket ORDER BY id"),
+            {"ticket": ticket_id},
+        )
+        return [{"id": photo_id} for photo_id in rows.scalars()]
+
+    async def get_ticket_photo(self, ticket_id, photo_id):
+        return await self.one(
+            "SELECT media_type, content FROM support_ticket_photos WHERE ticket_id=:ticket AND id=:id",
+            {"ticket": ticket_id, "id": photo_id},
+        )
+
     async def ticket_history(self, session_id):
         return await self.session.scalar(
             text("SELECT history FROM support_sessions WHERE id=:id"),
