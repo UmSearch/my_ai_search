@@ -1,4 +1,5 @@
 import asyncio
+from base64 import b64decode
 from uuid import uuid4
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -97,6 +98,36 @@ async def test_owner_isolation_and_staff_queue(client):
     await account(client, "support@example.com", "it")
     assert len((await client.get("/api/v1/support/tickets?queue=true")).json()) == 1
     assert (await client.get(f"/api/v1/support/tickets/{ticket_id}")).status_code == 200
+
+
+async def test_ticket_photo_is_saved_once_and_visible_only_to_ticket_readers(client):
+    photo = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII="
+    await account(client)
+    session_id = await conversation(client)
+    path = f"/api/v1/support/sessions/{session_id}/messages"
+    payload = {"message": "Отправить фото", "request_id": str(uuid4()), "photos": [photo]}
+    assert (await client.post(path, json=payload)).status_code == 422
+    response = await send(client, session_id, "передать специалисту")
+    assert response.json()["phase"] == "confirm"
+    payload["action"] = "send_without_details"
+    invalid = await client.post(path, json={**payload, "photos": ["PHN2Zz4="]})
+    assert invalid.status_code == 422
+    created = await client.post(path, json=payload)
+    assert created.status_code == 200, created.text
+    assert (await client.post(path, json=payload)).json() == created.json()
+    assert (await client.post(path, json={**payload, "photos": []})).status_code == 409
+    ticket_path = f'/api/v1/support/tickets/{created.json()["ticket_id"]}'
+    detail = (await client.get(ticket_path)).json()
+    assert len(detail["photos"]) == 1
+    photo_path = f'{ticket_path}/photos/{detail["photos"][0]["id"]}'
+    assert (await client.get(photo_path)).content == b64decode(photo)
+    await account(client, "other@example.com")
+    assert (await client.get(photo_path)).status_code == 404
+    await account(client, "support@example.com", "it")
+    response = await client.get(photo_path)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.content == b64decode(photo)
 
 
 async def test_replay_and_request_id_conflict(client):

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy import text
 
 from src.api.dependencies import DBDep, UserDataDep
@@ -70,6 +70,16 @@ async def tickets(
 @support_router.get("/tickets/{ticket_id}")
 async def ticket(ticket_id: UUID, db: DBDep, user: UserDataDep):
     return await SupportDialogueService(db).ticket(ticket_id, user.id)
+
+
+@support_router.get("/tickets/{ticket_id}/photos/{photo_id}")
+async def ticket_photo(ticket_id: UUID, photo_id: UUID, db: DBDep, user: UserDataDep):
+    photo = await SupportDialogueService(db).ticket_photo(ticket_id, photo_id, user.id)
+    return Response(
+        content=photo["content"],
+        media_type=photo["media_type"],
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @support_router.patch("/tickets/{ticket_id}", response_model=TicketSummary)
