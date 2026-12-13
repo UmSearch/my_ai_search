@@ -1,0 +1,1558 @@
+{
+  "version": 4,
+  "initial": "model",
+  "nodes": {
+    "model": {
+      "text": "С какой кассой произошла проблема?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "АТОЛ FPrint-22ПТК",
+          "next": "categories"
+        },
+        {
+          "label": "Другая касса / не знаю",
+          "next": "unsupported"
+        }
+      ]
+    },
+    "unsupported": {
+      "text": "Здесь доступны инструкции для АТОЛ FPrint-22ПТК, Пирит 2Ф и Вики Принт. Если касса другая или вы не знаете модель, можно обратиться к специалисту.",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Нужен специалист",
+          "next": "handoff"
+        },
+        {
+          "label": "Выбрать кассу",
+          "next": "model"
+        }
+      ]
+    },
+    "menu": {
+      "text": "Что случилось?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Кнопка на кассе не работает",
+          "next": "button"
+        },
+        {
+          "label": "Ошибка даты — касса заблокирована",
+          "next": "date_lock"
+        },
+        {
+          "label": "ФН заполнен или требует замены",
+          "next": "fn"
+        },
+        {
+          "label": "Касса заблокирована: нет ответа ОФД",
+          "next": "ofd_lock"
+        },
+        {
+          "label": "Касса не выполняет операцию",
+          "next": "commands"
+        },
+        {
+          "label": "Программа не видит кассу",
+          "next": "pc"
+        },
+        {
+          "label": "Ошибка при чеке: ФН закрыт",
+          "next": "fn_closed"
+        },
+        {
+          "label": "Красная лампочка и «Нет бумаги»",
+          "next": "paper"
+        },
+        {
+          "label": "«Переполнение буфера ЭЖ»",
+          "next": "overflow"
+        },
+        {
+          "label": "«Снятие отчёта прервалось»",
+          "next": "shift"
+        },
+        {
+          "label": "«Лицензия истекла»",
+          "next": "license"
+        },
+        {
+          "label": "На чеке пропадают точки",
+          "next": "dots"
+        },
+        {
+          "label": "Чек пустой или слишком бледный",
+          "next": "blank"
+        },
+        {
+          "label": "Зелёная горит, красная мигает",
+          "next": "cover"
+        },
+        {
+          "label": "Два красных мигания, два зелёных",
+          "next": "selftest"
+        },
+        {
+          "label": "«Выключен интерфейс»",
+          "next": "interface"
+        },
+        {
+          "label": "Перегрев принтера / тёмный след",
+          "next": "heat"
+        },
+        {
+          "label": "Неверные дата или время в ФН",
+          "next": "date"
+        },
+        {
+          "label": "Нет транспортного соединения ФН",
+          "next": "fn_link"
+        },
+        {
+          "label": "ОФД не подтверждает получение чеков",
+          "next": "ofd"
+        },
+        {
+          "label": "Зажевало бумагу",
+          "next": "jam"
+        },
+        {
+          "label": "Моей проблемы нет в списке",
+          "next": "other"
+        }
+      ]
+    },
+    "button": {
+      "text": "Касса сейчас выполняет операцию или бумага застряла?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Выполняет операцию",
+          "next": "wait"
+        },
+        {
+          "label": "Зажевало бумагу",
+          "next": "jam"
+        },
+        {
+          "label": "Ни то ни другое / не знаю",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 78",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=78"
+        }
+      ]
+    },
+    "wait": {
+      "text": "Дождитесь окончания текущей операции. Затем проверьте, реагирует ли кнопка.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 78",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=78"
+        }
+      ]
+    },
+    "date_lock": {
+      "text": "При расхождении часов кассы и ФН более чем на 5 минут руководство предписывает закрыть смену и установить правильные дату и время.\nЕсли не знаете, как выполнить это в вашей программе, выберите «Не могу выполнить».",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 78",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=78"
+        }
+      ]
+    },
+    "fn": {
+      "text": "Для этой ошибки требуется специалист: закрыть смену, по возможности закрыть ФН и заменить его. Самостоятельно кассу разбирать не нужно.",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Передать специалисту",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 78",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=78"
+        }
+      ]
+    },
+    "fn_closed": {
+      "text": "При закрытом ФН требуется новый накопитель и перерегистрация кассы. Это выполнит специалист.",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Передать специалисту",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 79",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=79"
+        }
+      ]
+    },
+    "ofd_lock": {
+      "text": "Нужно проверить параметры связи с ОФД. Как касса передаёт данные?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Через компьютер (EthernetOverTransport)",
+          "next": "ofd_settings"
+        },
+        {
+          "label": "Другой канал / не знаю",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 78",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=78"
+        }
+      ]
+    },
+    "ofd_settings": {
+      "text": "Если у вас есть доступ к настройкам и данные вашего ОФД:\n1. Включите кассу и подключите её к компьютеру интерфейсным кабелем.\n2. Откройте «Тест драйвера ККТ» → «Свойства» → проверьте связь → «Параметры ККТ».\n3. На вкладке «ОФД» укажите адрес сервера и порт, полученные от вашего ОФД.\n4. Выберите канал EthernetOverTransport и нажмите «Применить».\n5. Проведите диагностику соединения с ОФД.\nНе знаете параметры или нет доступа? Выберите «Не могу выполнить».",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Как провести диагностику ОФД",
+          "next": "ofd_diagnostics",
+          "action": "details"
+        },
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 123",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=123"
+        }
+      ],
+      "images": [
+        {
+          "title": "Иллюстрация из руководства, стр. 31",
+          "url": "/api/v1/knowledge-assets/0ba09a23cc8ea8079af43cf134dfa5a349869daf71b2a52219d00066a34e1657.png"
+        },
+        {
+          "title": "Иллюстрация из руководства, стр. 123",
+          "url": "/api/v1/knowledge-assets/21b4c70cf5e5ba40a128c7f092862c4b20c714c4d357b5c5403c32e4dd76e79a.png"
+        }
+      ]
+    },
+    "commands": {
+      "text": "Какое сообщение показывает программа?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Смена превысила 24 часа",
+          "next": "shift24"
+        },
+        {
+          "label": "Нужно ввести дату",
+          "next": "date"
+        },
+        {
+          "label": "Не завершена операция",
+          "next": "unfinished"
+        },
+        {
+          "label": "Нет ФН",
+          "next": "fn_link"
+        },
+        {
+          "label": "Другое / не могу прочитать",
+          "next": "other"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 78",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=78"
+        }
+      ]
+    },
+    "shift24": {
+      "text": "Закройте смену — сформируйте отчёт о закрытии смены в кассовой программе. Если не знаете, где это сделать, выберите «Не могу выполнить».",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 78",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=78"
+        }
+      ]
+    },
+    "unfinished": {
+      "text": "После сбоя питания или перезапуска могла остаться незавершённая операция. Передадим специалисту её название и сообщение программы, чтобы завершить именно её.\nНапишите, какая операция прервалась и что показывает программа. Если не знаете, так и напишите.",
+      "kind": "input",
+      "choices": [
+        {
+          "label": "Не могу прочитать",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 78",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=78"
+        }
+      ]
+    },
+    "pc": {
+      "text": "1. Если касса выключена, включите её питание.\n2. Проверьте, подключён ли кабель между кассой и компьютером.\n3. Если кабель повреждён, его необходимо заменить.\nПроверьте, появилась ли связь с кассой.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Как проверить связь с компьютером",
+          "next": "pc_details",
+          "action": "details"
+        },
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 79",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=79"
+        }
+      ]
+    },
+    "paper": {
+      "text": "Бумага закончилась или рулон уже установлен?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Бумага закончилась",
+          "next": "width"
+        },
+        {
+          "label": "Рулон установлен, но ошибка остаётся",
+          "next": "sensor"
+        },
+        {
+          "label": "Не могу проверить",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 79",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=79"
+        }
+      ]
+    },
+    "sensor": {
+      "text": "Если рулон установлен, а касса сообщает «Нет бумаги», нужна проверка датчика бумаги специалистом. Разбирать кассу не нужно.",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Передать специалисту",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 79",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=79"
+        }
+      ]
+    },
+    "width": {
+      "text": "Какая ширина новой ленты?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "80 мм",
+          "next": "layout80"
+        },
+        {
+          "label": "58 мм",
+          "next": "layout58"
+        },
+        {
+          "label": "Не знаю",
+          "next": "handoff"
+        }
+      ]
+    },
+    "layout80": {
+      "text": "Как установлена касса?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Горизонтально",
+          "next": "paper80h"
+        },
+        {
+          "label": "Вертикально",
+          "next": "paper80v"
+        },
+        {
+          "label": "Не знаю",
+          "next": "handoff"
+        }
+      ]
+    },
+    "paper80h": {
+      "text": "Не открывайте крышку во время печати. Не вытягивайте ленту при закрытой крышке. Не используйте неплотно намотанный рулон.\n1. Нажмите кнопку открытия крышки и откройте её.\n2. Уложите рулон термочувствительным слоем наружу.\n3. Вытяните свободный конец ленты. Закройте крышку так, чтобы конец остался в прорези.\n4. Нажмите кнопку промотки и проверьте, свободно ли движется бумага.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "paper_failed",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 27",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=27"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 28",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=28"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 29",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=29"
+        }
+      ],
+      "images": [
+        {
+          "title": "Иллюстрация из руководства, стр. 27",
+          "url": "/api/v1/knowledge-assets/f24092b0f4cd3572271003f75cc4daa06b0a5aff1491898a31dd24ffce25bbbe.png"
+        }
+      ]
+    },
+    "paper80v": {
+      "text": "Не открывайте крышку во время печати. Не вытягивайте ленту при закрытой крышке. Не используйте неплотно намотанный рулон.\n1. Нажмите кнопку открытия крышки и откройте её.\n2. Вставьте ось в рулон и установите ось с рулоном в пазы, как на рисунке.\n3. Вытяните свободный конец ленты. Закройте крышку так, чтобы конец остался в прорези.\n4. Нажмите кнопку промотки и проверьте, свободно ли движется бумага.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "paper_failed",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 27",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=27"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 28",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=28"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 29",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=29"
+        }
+      ],
+      "images": [
+        {
+          "title": "Иллюстрация из руководства, стр. 28",
+          "url": "/api/v1/knowledge-assets/2b3ade05c897ebaafb8cce4bad59ad7ccee0f2aab242405622e7c48931af3662.png"
+        }
+      ]
+    },
+    "layout58": {
+      "text": "Как установлена касса?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Горизонтально",
+          "next": "paper58h"
+        },
+        {
+          "label": "Вертикально",
+          "next": "paper58v"
+        },
+        {
+          "label": "Не знаю",
+          "next": "handoff"
+        }
+      ]
+    },
+    "paper58h": {
+      "text": "Не открывайте крышку во время печати. Не вытягивайте ленту при закрытой крышке. Не используйте неплотно намотанный рулон.\n1. Нажмите кнопку открытия крышки и откройте её.\n2. Установите ограничитель для ленты 58 мм, как на рисунке.\n3. Уложите рулон термочувствительным слоем наружу.\n4. Вытяните свободный конец ленты. Закройте крышку так, чтобы конец остался в прорези.\n5. Нажмите кнопку промотки и проверьте, свободно ли движется бумага.\n6. Проверьте, что параметр «Ширина бумаги» установлен на 58 мм. Если нет — воспользуйтесь подробной инструкцией ниже; иначе строка будет обрезаться.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Как выставить ширину 58 мм",
+          "next": "width_settings",
+          "action": "details"
+        },
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "paper_failed",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 27",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=27"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 28",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=28"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 29",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=29"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 34",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=34"
+        }
+      ],
+      "images": [
+        {
+          "title": "Иллюстрация из руководства, стр. 27",
+          "url": "/api/v1/knowledge-assets/f24092b0f4cd3572271003f75cc4daa06b0a5aff1491898a31dd24ffce25bbbe.png"
+        },
+        {
+          "title": "Иллюстрация из руководства, стр. 28",
+          "url": "/api/v1/knowledge-assets/2b3ade05c897ebaafb8cce4bad59ad7ccee0f2aab242405622e7c48931af3662.png"
+        },
+        {
+          "title": "Иллюстрация из руководства, стр. 29",
+          "url": "/api/v1/knowledge-assets/2f595a65f0d46f9663acee65644d5e28481021c041d3dc5f720bd87d4962abb6.png"
+        }
+      ]
+    },
+    "paper58v": {
+      "text": "Не открывайте крышку во время печати. Не вытягивайте ленту при закрытой крышке. Не используйте неплотно намотанный рулон.\n1. Нажмите кнопку открытия крышки и откройте её.\n2. Установите ограничитель для ленты 58 мм, как на рисунке.\n3. Вставьте ось в рулон и установите ось с рулоном в пазы, как на рисунке.\n4. Вытяните свободный конец ленты. Закройте крышку так, чтобы конец остался в прорези.\n5. Нажмите кнопку промотки и проверьте, свободно ли движется бумага.\n6. Проверьте, что параметр «Ширина бумаги» установлен на 58 мм. Если нет — воспользуйтесь подробной инструкцией ниже; иначе строка будет обрезаться.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Как выставить ширину 58 мм",
+          "next": "width_settings",
+          "action": "details"
+        },
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "paper_failed",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 27",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=27"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 28",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=28"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 29",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=29"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 34",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=34"
+        }
+      ],
+      "images": [
+        {
+          "title": "Иллюстрация из руководства, стр. 28",
+          "url": "/api/v1/knowledge-assets/2b3ade05c897ebaafb8cce4bad59ad7ccee0f2aab242405622e7c48931af3662.png"
+        },
+        {
+          "title": "Иллюстрация из руководства, стр. 29",
+          "url": "/api/v1/knowledge-assets/2f595a65f0d46f9663acee65644d5e28481021c041d3dc5f720bd87d4962abb6.png"
+        }
+      ]
+    },
+    "jam": {
+      "text": "Не открывайте крышку во время печати и не тяните ленту при закрытой крышке.\n1. Откройте крышку принтера.\n2. Удалите смятые кусочки бумаги.\n3. Обрежьте замятый конец ленты.\n4. Теперь заправьте бумагу — покажу подходящий вариант.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Показать, как заправить бумагу",
+          "next": "width",
+          "action": "continue"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 29",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=29"
+        }
+      ],
+      "images": [
+        {
+          "title": "Иллюстрация из руководства, стр. 29",
+          "url": "/api/v1/knowledge-assets/2f595a65f0d46f9663acee65644d5e28481021c041d3dc5f720bd87d4962abb6.png"
+        }
+      ]
+    },
+    "overflow": {
+      "text": "Размер чека в памяти ККТ не должен превышать 128 Кб. Отмените текущий чек и оформите позиции заново в двух или нескольких чеках. Если не знаете, как отменить чек в вашей программе, выберите «Не могу выполнить».",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 79",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=79"
+        }
+      ]
+    },
+    "shift": {
+      "text": "Повторите закрытие смены. Если ошибка повторится, передадим её специалисту.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 79",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=79"
+        }
+      ]
+    },
+    "license": {
+      "text": "Нужно обновить лицензию, название которой напечатано в сообщении. Передадим это специалисту.\nНапишите название лицензии из сообщения. Если не можете прочитать, так и напишите.",
+      "kind": "input",
+      "choices": [
+        {
+          "label": "Не могу прочитать",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 79",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=79"
+        }
+      ]
+    },
+    "dots": {
+      "text": "Для пропадающих точек руководство указывает неисправность печатающей головки. Нужна помощь сервисного специалиста.",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Передать специалисту",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 80",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=80"
+        }
+      ]
+    },
+    "blank": {
+      "text": "Увеличьте яркость печати. Если не знаете, где настройка, нажмите кнопку ниже. Не помогло — потребуется проверка головки и прижима специалистом.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Показать, где изменить яркость",
+          "next": "blank_details",
+          "action": "details"
+        },
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 80",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=80"
+        }
+      ],
+      "images": []
+    },
+    "cover": {
+      "text": "Закройте крышку кассы. Проверьте, прекратилось ли мигание красного индикатора.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 80",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=80"
+        }
+      ]
+    },
+    "selftest": {
+      "text": "Что написано в отчёте самопроверки?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Ошибка заводского номера",
+          "next": "serial"
+        },
+        {
+          "label": "Ошибка ФН",
+          "next": "fn_link"
+        },
+        {
+          "label": "ФН от другой кассы",
+          "next": "wrong_fn"
+        },
+        {
+          "label": "Требуется замена ФН",
+          "next": "fn"
+        },
+        {
+          "label": "Не могу прочитать",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 80",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=80"
+        }
+      ]
+    },
+    "serial": {
+      "text": "Нужно проверить заводской номер по наклейке кассы и внести его. Передадим специалисту.",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Передать специалисту",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 80",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=80"
+        }
+      ]
+    },
+    "wrong_fn": {
+      "text": "Требуется ФН, с которым зарегистрирована эта касса. Передадим специалисту; самостоятельно накопитель не переставляйте.",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Передать специалисту",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 80",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=80"
+        }
+      ]
+    },
+    "fn_link": {
+      "text": "Нужна проверка внутреннего соединения кассы с ФН, кабеля и разъёмов. Это выполнит специалист.",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Передать специалисту",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 81",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=81"
+        }
+      ]
+    },
+    "interface": {
+      "text": "В сообщении указан выключенный канал связи с ОФД. Какой именно?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Wi-Fi",
+          "next": "interface_help"
+        },
+        {
+          "label": "Ethernet",
+          "next": "interface_help"
+        },
+        {
+          "label": "GSM / модем",
+          "next": "interface_help"
+        },
+        {
+          "label": "Не могу прочитать",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 81",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=81"
+        }
+      ]
+    },
+    "interface_help": {
+      "text": "Нужно включить выбранный канал ОФД и проверить его настройки, подключение кабелей и наличие нужного модуля. Передадим специалисту название интерфейса из вашего ответа.",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Показать настройки канала",
+          "next": "interface_details",
+          "action": "details"
+        },
+        {
+          "label": "Передать специалисту",
+          "next": "handoff"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 81",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=81"
+        }
+      ]
+    },
+    "heat": {
+      "text": "Дождитесь охлаждения печатающей головки. Продолжать печать можно после охлаждения. Уменьшите яркость печати — ниже можно открыть подробные шаги.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Показать, где изменить яркость",
+          "next": "heat_details",
+          "action": "details"
+        },
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 81",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=81"
+        }
+      ],
+      "images": []
+    },
+    "date": {
+      "text": "Установите правильные дату и время в кассе. Если не знаете, как это сделать, передадим специалисту — не нужно вводить дату наугад.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 81",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=81"
+        }
+      ]
+    },
+    "ofd": {
+      "text": "Если компьютер спит, выведите его из спящего режима. Дождитесь отправки фискальных документов и подтверждения от ОФД. Если оно не пришло, нажмите «Не помогло», чтобы проверить параметры связи с ОФД. Если параметры верны, а подтверждения по-прежнему нет, обратитесь к своему ОФД.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "ofd_lock",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 81",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=81"
+        }
+      ]
+    },
+    "other": {
+      "text": "Напишите, что происходит, или приведите точный текст ошибки с кассы.",
+      "kind": "input",
+      "choices": []
+    },
+    "handoff": {
+      "text": "Перед отправкой можно добавить детали для специалиста. Выбранная касса, ваши ответы и результаты проверок уже сохранятся в заявке.",
+      "kind": "handoff",
+      "choices": []
+    },
+    "resolved": {
+      "text": "Готово, проблема решена. Обращение завершено без заявки.",
+      "kind": "resolved",
+      "choices": []
+    },
+    "paper_failed": {
+      "text": "Что осталось после заправки?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Касса пишет «Нет бумаги»",
+          "next": "sensor"
+        },
+        {
+          "label": "Другая проблема / не знаю",
+          "next": "handoff"
+        }
+      ]
+    },
+    "width_settings": {
+      "text": "1. Запустите «Тест драйвера ККТ» из меню Пуск → АТОЛ Драйвер ККТ v.10.\n2. Нажмите «Свойства» и выполните «Проверку связи».\n3. Откройте «Параметры ККТ» → «Основные».\n4. Для параметра «Ширина бумаги» выберите 58 мм и примените изменение.\n5. Проверьте печать: строка не должна обрезаться.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "paper_failed",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 29",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=29"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 31",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=31"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 34",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=34"
+        }
+      ]
+    },
+    "blank_details": {
+      "text": "1. Запустите «Тест драйвера ККТ».\n2. Нажмите «Свойства» и выполните «Проверку связи».\n3. Откройте «Параметры ККТ» → «Шрифт».\n4. Увеличьте параметр «Яркость печати ЧЛ» (допустимый диапазон 1–100).\n5. Проверьте результат. Не можете открыть настройки — обратитесь к специалисту.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 31",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=31"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 42",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=42"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 80",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=80"
+        }
+      ],
+      "images": [
+        {
+          "title": "Иллюстрация из руководства, стр. 31",
+          "url": "/api/v1/knowledge-assets/0ba09a23cc8ea8079af43cf134dfa5a349869daf71b2a52219d00066a34e1657.png"
+        },
+        {
+          "title": "Иллюстрация из руководства, стр. 42",
+          "url": "/api/v1/knowledge-assets/9d638b6ba1846e129cb57c3021c2487c1e7950bd882ddf483c52360d6db87bf7.png"
+        }
+      ]
+    },
+    "heat_details": {
+      "text": "1. Запустите «Тест драйвера ККТ».\n2. Нажмите «Свойства» и выполните «Проверку связи».\n3. Откройте «Параметры ККТ» → «Шрифт».\n4. Снизьте параметр «Яркость печати ЧЛ» (допустимый диапазон 1–100).\n5. Проверьте результат. Не можете открыть настройки — обратитесь к специалисту.\nПродолжать печать можно только после охлаждения головки.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 31",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=31"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 42",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=42"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 81",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=81"
+        }
+      ],
+      "images": [
+        {
+          "title": "Иллюстрация из руководства, стр. 31",
+          "url": "/api/v1/knowledge-assets/0ba09a23cc8ea8079af43cf134dfa5a349869daf71b2a52219d00066a34e1657.png"
+        },
+        {
+          "title": "Иллюстрация из руководства, стр. 42",
+          "url": "/api/v1/knowledge-assets/9d638b6ba1846e129cb57c3021c2487c1e7950bd882ddf483c52360d6db87bf7.png"
+        }
+      ]
+    },
+    "pc_details": {
+      "text": "1. Запустите Пуск → АТОЛ Драйвер ККТ v.10 → Тест драйвера ККТ.\n2. Нажмите «Свойства».\n3. Выберите модель кассы или «Автоматически (АТОЛ)».\n4. Укажите фактический канал подключения и его параметры. Если не знаете их — обратитесь к специалисту.\n5. Нажмите «Проверка связи». При успехе в поле «Результат» появятся модель, заводской номер и версия ПО; при неудаче — причина ошибки.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 120",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=120"
+        },
+        {
+          "title": "АТОЛ FPrint-22ПТК — руководство, стр. 121",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=121"
+        }
+      ]
+    },
+    "ofd_diagnostics": {
+      "text": "Для EthernetOverTransport запускайте диагностику через драйвер, а не из меню кнопки кассы: из сервисного меню для этого канала тест завершится ошибкой.\n1. Подключите кассу к компьютеру. Запустите ДТО v.10 и проверьте связь с кассой.\n2. Перейдите на вкладку «Отчёты».\n3. В списке «Тип отчёта» выберите «6 – Тест связи с ОФД» и запустите печать отчёта.\n4. Дождитесь завершения: при медленном интернете или ошибке это может занять до 5 минут.\n5. Сообщите результат отчёта: есть ли подключение к ОФД и сколько непереданных документов. Успешный тест связи сам по себе не подтверждает отправку всех чеков.",
+      "kind": "input",
+      "choices": [
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Руководство АТОЛ, стр. 125",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=125"
+        },
+        {
+          "title": "Руководство АТОЛ, стр. 126",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=126"
+        },
+        {
+          "title": "Руководство АТОЛ, стр. 127",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=127"
+        }
+      ]
+    },
+    "interface_details": {
+      "text": "Если у вас есть доступ к настройкам кассы:\n1. Откройте «Тест драйвера ККТ» → «Свойства» → «Проверка связи» → «Параметры ККТ».\n2. Откройте группу «Канал связи».\n3. Для указанного в ошибке интерфейса проверьте параметр ожидания подключения: значение 0 отключает его. Для Wi-Fi руководство рекомендует не менее 20 секунд, для GSM — не менее 60. Для Ethernet значение больше 0 включает канал (255 — ожидание без ограничения).\n4. Проверьте, что для выбранного интерфейса заданы корректные настройки, подключены необходимые кабели; для беспроводного интерфейса необходим модуль коммуникации. Не знаете настройки или наличие модуля — обратитесь к специалисту.",
+      "kind": "instruction",
+      "choices": [
+        {
+          "label": "Да, помогло",
+          "next": "resolved",
+          "action": "outcome"
+        },
+        {
+          "label": "Не помогло",
+          "next": "handoff",
+          "action": "outcome"
+        },
+        {
+          "label": "Не могу выполнить",
+          "next": "handoff",
+          "action": "outcome"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Руководство АТОЛ, стр. 31",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=31"
+        },
+        {
+          "title": "Руководство АТОЛ, стр. 35",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=35"
+        },
+        {
+          "title": "Руководство АТОЛ, стр. 37",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=37"
+        },
+        {
+          "title": "Руководство АТОЛ, стр. 81",
+          "url": "/api/v1/knowledge-assets/cc17e6a85892bc06be4ecc1f707b398fab27f7c58db081588c176f456815bb40.pdf#page=81"
+        }
+      ]
+    },
+    "categories": {
+      "text": "С чем возникла проблема?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Бумага и печать",
+          "next": "group_print"
+        },
+        {
+          "label": "Касса не реагирует",
+          "next": "group_response"
+        },
+        {
+          "label": "Ошибка на экране или в чеке",
+          "next": "group_errors"
+        },
+        {
+          "label": "Мигают индикаторы",
+          "next": "group_indicators"
+        },
+        {
+          "label": "Связь с ОФД",
+          "next": "group_ofd"
+        },
+        {
+          "label": "Не знаю, что выбрать",
+          "next": "choose_help"
+        },
+        {
+          "label": "Назад",
+          "next": "model"
+        }
+      ]
+    },
+    "group_print": {
+      "text": "Бумага и печать. Что происходит?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Зажевало бумагу",
+          "next": "jam",
+          "action": "select_problem"
+        },
+        {
+          "label": "Красная лампочка и «Нет бумаги»",
+          "next": "paper",
+          "action": "select_problem"
+        },
+        {
+          "label": "Чек пустой или слишком бледный",
+          "next": "blank",
+          "action": "select_problem"
+        },
+        {
+          "label": "На чеке пропадают точки",
+          "next": "dots",
+          "action": "select_problem"
+        },
+        {
+          "label": "Перегрев принтера / тёмный след",
+          "next": "heat",
+          "action": "select_problem"
+        },
+        {
+          "label": "Не знаю, что выбрать",
+          "next": "choose_help"
+        },
+        {
+          "label": "Назад",
+          "next": "categories"
+        }
+      ]
+    },
+    "group_response": {
+      "text": "Касса не реагирует. Что происходит?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Кнопка на кассе не работает",
+          "next": "button",
+          "action": "select_problem"
+        },
+        {
+          "label": "Программа не видит кассу",
+          "next": "pc",
+          "action": "select_problem"
+        },
+        {
+          "label": "Касса не выполняет операцию",
+          "next": "commands",
+          "action": "select_problem"
+        },
+        {
+          "label": "Не знаю, что выбрать",
+          "next": "choose_help"
+        },
+        {
+          "label": "Назад",
+          "next": "categories"
+        }
+      ]
+    },
+    "group_errors": {
+      "text": "Ошибка на экране или в чеке. Что происходит?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Ошибка даты — касса заблокирована",
+          "next": "date_lock",
+          "action": "select_problem"
+        },
+        {
+          "label": "ФН заполнен или требует замены",
+          "next": "fn",
+          "action": "select_problem"
+        },
+        {
+          "label": "Ошибка при чеке: ФН закрыт",
+          "next": "fn_closed",
+          "action": "select_problem"
+        },
+        {
+          "label": "«Переполнение буфера ЭЖ»",
+          "next": "overflow",
+          "action": "select_problem"
+        },
+        {
+          "label": "«Снятие отчёта прервалось»",
+          "next": "shift",
+          "action": "select_problem"
+        },
+        {
+          "label": "«Лицензия истекла»",
+          "next": "license",
+          "action": "select_problem"
+        },
+        {
+          "label": "Неверные дата или время в ФН",
+          "next": "date",
+          "action": "select_problem"
+        },
+        {
+          "label": "Нет транспортного соединения ФН",
+          "next": "fn_link",
+          "action": "select_problem"
+        },
+        {
+          "label": "Не знаю, что выбрать",
+          "next": "choose_help"
+        },
+        {
+          "label": "Назад",
+          "next": "categories"
+        }
+      ]
+    },
+    "group_indicators": {
+      "text": "Как мигают индикаторы?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Зелёная горит, красная мигает",
+          "next": "cover",
+          "action": "select_problem"
+        },
+        {
+          "label": "Два красных мигания, два зелёных",
+          "next": "selftest",
+          "action": "select_problem"
+        },
+        {
+          "label": "Не знаю, что выбрать",
+          "next": "choose_help"
+        },
+        {
+          "label": "Назад",
+          "next": "categories"
+        }
+      ]
+    },
+    "group_ofd": {
+      "text": "Какое сообщение об обмене с ОФД показывает касса?",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "«Выключен интерфейс»",
+          "next": "interface",
+          "action": "select_problem"
+        },
+        {
+          "label": "Касса заблокирована: нет ответа ОФД",
+          "next": "ofd_lock",
+          "action": "select_problem"
+        },
+        {
+          "label": "ОФД не подтверждает получение чеков",
+          "next": "ofd",
+          "action": "select_problem"
+        },
+        {
+          "label": "Не знаю, что выбрать",
+          "next": "choose_help"
+        },
+        {
+          "label": "Назад",
+          "next": "categories"
+        }
+      ]
+    },
+    "choose_help": {
+      "text": "Опишите, что происходит с кассой. Если подходящей ветки нет, поищем в документации АТОЛ.",
+      "kind": "question",
+      "choices": [
+        {
+          "label": "Описать проблему",
+          "next": "other",
+          "action": "select_problem"
+        },
+        {
+          "label": "Назад",
+          "next": "categories"
+        }
+      ]
+    }
+  }
+}

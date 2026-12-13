@@ -7,6 +7,7 @@ import { pendingForSession, outgoingMessage } from "./supportPending";
 import "./SupportWorkspace.css";
 
 const STATUS = { open: "Новая", in_progress: "В работе", resolved: "Решена" };
+<<<<<<< HEAD
 const STATUS_META = {
   open: { label: "Новая", cls: "tk-pill--new" },
   in_progress: { label: "В работе", cls: "tk-pill--wip" },
@@ -18,6 +19,11 @@ const TICKET_SECTIONS = [
   { title: "Гипотезы и что нужно уточнить", keys: ["hypotheses", "unknowns"], tone: "tk-card--warn" },
   { title: "Обновления и дополнения", keys: ["problem_changes", "fact_changes", "additional_context"], tone: "" },
 ];
+=======
+const MAX_PHOTOS = 3;
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+>>>>>>> origin/main
 const LABELS = { paper_facts: "Условия работы с бумагой", diagnostic_facts: "Уточнённые данные", problem_changes: "Изменения проблемы", performed_checks: "Выполненные проверки", receipt_facts: "Факты о кассе", completed_procedures: "Пройденные процедуры", problem: "Проблема", environment: "Окружение", impact: "Влияние", attempts: "Проверки", check_result: "Результат проверки", hypotheses: "Гипотезы — не подтверждены", unknowns: "Нужно уточнить", additional_context: "Дополнение", observations: "Ответы на вопросы", fact_changes: "Уточнения фактов", resolution: "Результат" };
 
 function readStorage(key) {
@@ -26,6 +32,15 @@ function readStorage(key) {
 
 function writeStorage(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+}
+
+function encodePhoto(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(",", 2)[1]);
+    reader.onerror = () => reject(new Error("Не удалось прочитать фото. Выберите его заново."));
+    reader.readAsDataURL(file);
+  });
 }
 
 function Sources({ sources = [] }) {
@@ -93,6 +108,8 @@ export default function SupportWorkspace({
   const [choices, setChoices] = useState([]);
   const [phase, setPhase] = useState("collect");
   const [input, setInput] = useState("");
+  const [photos, setPhotos] = useState([]);
+  const photoPicker = useRef(null);
   const [pendingSend, setPendingSend] = useState(null);
   const menuRef = useRef(null);
   const menuSummary = useRef(null);
@@ -202,7 +219,13 @@ export default function SupportWorkspace({
       restore(data); writeStorage(storageKey, data.id);
       const pending = readStorage(pendingKey);
       const remaining = pendingForSession(pending, data);
-      setPendingSend(remaining);
+      if (remaining?.photoCount && !data.ticket_id) {
+        writeStorage(pendingKey, null);
+        if (remaining.action === "send_with_details") setInput(remaining.message);
+        setError("Отправка фото не подтверждена. Прикрепите их снова.");
+      } else {
+        setPendingSend(data.ticket_id ? null : remaining);
+      }
       if (pending?.session === data.id && !remaining) writeStorage(pendingKey, null);
     })().catch(err => { if (active) setError(err.userMessage || err.message); }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; controller.abort(); };
@@ -236,27 +259,61 @@ export default function SupportWorkspace({
     else if (!event.shiftKey && (document.activeElement === last || document.activeElement === panelRef.current)) { event.preventDefault(); first.focus(); }
   }
 
+  function selectPhotos(event) {
+    const selected = Array.from(event.target.files);
+    event.target.value = "";
+    if (!selected.length) return;
+    if (photos.length + selected.length > MAX_PHOTOS) {
+      setError("Можно прикрепить до трёх фото.");
+    } else if (selected.some(file => !PHOTO_TYPES.includes(file.type) || !file.size || file.size > MAX_PHOTO_BYTES)) {
+      setError("Выберите фото JPEG, PNG или WebP размером до 2 МБ каждое.");
+    } else {
+      setPhotos([...photos, ...selected]);
+      setError("");
+    }
+  }
+
   async function send(text, choiceId = null, action = null) {
     const message = text.trim();
     if (!message || !session || busy) return;
     await run(async () => {
       const outgoing = outgoingMessage(pendingSend, session, message, choiceId);
-      if (!pendingSend) outgoing.action = action;
+      if (!pendingSend) {
+        outgoing.action = action;
+        if (action && photos.length) outgoing.files = photos;
+      }
       const requestId = outgoing.id;
-      writeStorage(pendingKey, outgoing);
+      const { files = [], ...pendingMetadata } = outgoing;
+      writeStorage(pendingKey, { ...pendingMetadata, photoCount: files.length });
       setPendingSend(outgoing);
       const clearPending = () => {
         if (readStorage(pendingKey)?.id === requestId) writeStorage(pendingKey, null);
         setPendingSend(null);
       };
       try {
-        const reply = await request(`/support/sessions/${session}/messages`, { method: "POST", body: JSON.stringify({ message: outgoing.message, request_id: requestId, choice_id: outgoing.choiceId, action: outgoing.action || null }), signal: AbortSignal.timeout(65000) });
+        const encoded = await Promise.all(files.map(encodePhoto));
+        const reply = await request(`/support/sessions/${session}/messages`, {
+          method: "POST",
+          body: JSON.stringify({
+            message: outgoing.message,
+            request_id: requestId,
+            choice_id: outgoing.choiceId,
+            action: outgoing.action || null,
+            ...(encoded.length ? { photos: encoded } : {}),
+          }),
+          signal: AbortSignal.timeout(65000),
+        });
         setMessages(previous => [...previous, { role: "user", content: outgoing.message }, { role: "assistant", content: reply.answer }]);
         setChoices(reply.choices);
         setPhase(reply.phase);
+        if (reply.phase !== "confirm") setPhotos([]);
         setInput(""); clearPending();
       } catch (err) {
         if (err.status === 409) { restore(await request(`/support/sessions/${session}`)); clearPending(); }
+        if (files.length && [413, 422].includes(err.status)) {
+          clearPending();
+          throw new Error("Сервер отклонил фото. Проверьте формат и размер или выберите другое фото.");
+        }
         throw err;
       }
     });
@@ -287,6 +344,7 @@ export default function SupportWorkspace({
       writeStorage(pendingKey, null);
       setPendingSend(null);
       setInput("");
+      setPhotos([]);
     });
   }
 
@@ -337,17 +395,29 @@ export default function SupportWorkspace({
         <footer className="support-footer">
           {pendingSend && !busy ? <div role="status"><p>Отправка не подтверждена: {pendingSend.message}</p><button type="button" onClick={() => send(pendingSend.message, pendingSend.choiceId, pendingSend.action)}>Повторить отправку</button></div>
           : terminal ? <button className="support-primary" type="button" disabled={busy} onClick={newSession}>Новое обращение</button>
-          : <form className="support-composer" onSubmit={event => {
+          : <><form className="support-composer" onSubmit={event => {
             event.preventDefault();
-            if (confirming && !input.trim()) send("Отправить без дополнения", null, "send_without_details");
+            if (confirming && !input.trim()) send(photos.length ? "Отправить фото" : "Отправить без дополнения", null, "send_without_details");
             else send(input, null, confirming ? "send_with_details" : null);
           }}>
             <textarea id="support-message" rows={1} aria-label={confirming ? "Дополнение для специалиста" : "Ваш ответ"} maxLength={4000} disabled={busy || !session} value={input} onChange={event => setInput(event.target.value)}
               onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form.requestSubmit(); } }}
               placeholder={confirming ? "Дополнение для специалиста (необязательно)" : "Напишите ответ…"} />
-            {confirming ? <button className="support-primary" disabled={busy || !session}>{input.trim() ? "Отправить с дополнением" : "Отправить без дополнения"}</button>
+            {confirming && <>
+              <input ref={photoPicker} type="file" accept={PHOTO_TYPES.join(",")} multiple hidden onChange={selectPhotos} />
+              <button className="support-photo-button" type="button" disabled={busy || !session || photos.length >= MAX_PHOTOS} onClick={() => photoPicker.current?.click()} title="До трёх фото по 2 МБ">
+                Прикрепить фото
+              </button>
+            </>}
+            {confirming ? <button className="support-primary" disabled={busy || !session}>{input.trim() || photos.length ? "Отправить заявку" : "Отправить без дополнения"}</button>
             : <button className="support-send" aria-label="Отправить" title="Отправить" disabled={busy || !session || !input.trim()}><Icon name="send" size={18} /></button>}
-          </form>}
+          </form>
+          {confirming && photos.length > 0 && <ul className="support-photo-draft" aria-label="Прикреплённые фото">
+            {photos.map((file, index) => <li key={index}>
+              <span>{file.name}</span>
+              <button type="button" disabled={busy} aria-label={`Убрать ${file.name}`} onClick={() => setPhotos(photos.filter((_, position) => position !== index))}>×</button>
+            </li>)}
+          </ul>}</>}
         </footer>
       </> : <div className="support-ticket-view">{busy && <p role="status">Загрузка…</p>}{selectedSearchEsc ? <>
         <button type="button" className="tk-back" onClick={() => { setSelectedSearchEsc(null); setView("diagnosis"); }}>← К списку заявок</button>
@@ -363,6 +433,7 @@ export default function SupportWorkspace({
             : <p className="tk-empty">Специалист рассмотрит обращение и добавит ответ здесь.</p>}
         </article>
       </> : detail ? <>
+<<<<<<< HEAD
         <button type="button" className="tk-back" disabled={busy} onClick={() => setDetail(null)}>← К списку заявок</button>
         <article className="tk-card tk-card--head">
           <div className="tk-head-row">
@@ -394,6 +465,29 @@ export default function SupportWorkspace({
             <button className="support-primary" disabled={busy}>Сохранить и взять в работу</button>
             <button type="button" disabled={busy} onClick={() => run(() => openTicket(detail.id))}>Обновить данные</button>
           </div>
+=======
+        <button type="button" disabled={busy} onClick={() => setDetail(null)}>← К списку</button>
+        <h3>Заявка {detail.id}</h3><p>{STATUS[detail.status]} · {new Date(detail.created_at).toLocaleString()} · Исполнитель: {detail.assigned_to || "не назначен"}</p>
+        <dl className="support-facts">{Object.entries(detail.details).filter(([key]) => key in LABELS).map(([key, value]) => <div key={key}><dt>{LABELS[key] || key}</dt><dd><FactValue value={value} /></dd></div>)}</dl>
+        <Sources sources={detail.details.sources} />
+        {detail.photos?.length > 0 && <section aria-label="Фото к заявке">
+          <h4>Фото к заявке</h4>
+          <div className="support-ticket-photos">
+            {detail.photos.map((photo, index) => {
+              const url = `/api/v1/support/tickets/${detail.id}/photos/${photo.id}`;
+              return <a key={photo.id} href={url} target="_blank" rel="noreferrer">
+                <img src={url} alt={`Фото ${index + 1} к заявке`} loading="lazy" />
+              </a>;
+            })}
+          </div>
+        </section>}
+        {detail.resolution && <p className="support-resolution"><strong>Решение:</strong> {detail.resolution}</p>}
+        {staff && <form onSubmit={event => { event.preventDefault(); run(async () => { await request(`/support/tickets/${detail.id}`, { method: "PATCH", body: JSON.stringify({ ...edit, version: detail.version, assign_to_me: true }) }); await openTicket(detail.id); await loadTickets(); }); }}>
+          <label htmlFor="support-ticket-status">Статус</label><select id="support-ticket-status" disabled={busy} value={edit.status} onChange={event => setEdit({ ...edit, status: event.target.value })}>{Object.entries(STATUS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>
+          <label htmlFor="support-resolution">Решение (обязательно для закрытия)</label><textarea id="support-resolution" maxLength={4000} required={edit.status === "resolved"} value={edit.resolution} onChange={event => setEdit({ ...edit, resolution: event.target.value })} />
+          <label htmlFor="support-comment">Комментарий, видимый автору заявки</label><textarea id="support-comment" maxLength={2000} value={edit.comment} onChange={event => setEdit({ ...edit, comment: event.target.value })} />
+          <button className="support-primary" disabled={busy}>Сохранить и назначить на себя</button><button type="button" disabled={busy} onClick={() => run(() => openTicket(detail.id))}>Обновить карточку</button>
+>>>>>>> origin/main
         </form>}
         {detail.history?.length > 0 && <details className="tk-card"><summary>Диалог диагностики · {detail.history.length} сообщ.</summary>
           <div className="support-conversation tk-transcript">{detail.history.map((message, index) => (

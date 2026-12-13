@@ -1,9 +1,11 @@
 from copy import deepcopy
+from hashlib import sha256
 
 from fastapi import HTTPException
 
 from src.config import settings
 from src.schemas.support import SupportReply
+from src.schemas.support_photo import photo_media_type
 from src.services.base import BaseService
 from src.services.diagnosis import is_ready, ticket_details
 from src.services.support_agent import respond
@@ -43,7 +45,7 @@ class SupportDialogueService(BaseService):
             raise HTTPException(404, "Диалог не найден")
         return {**row, "choices": choices_for(row["state"])}
 
-    def replay(self, history, data):
+    def replay(self, history, data, photo_hashes):
         for entry in history:
             if (
                 entry.get("request_id") == str(data.request_id)
@@ -53,6 +55,7 @@ class SupportDialogueService(BaseService):
                     entry.get("question") != data.message
                     or entry.get("choice_id") != data.choice_id
                     or entry.get("action") != data.action
+                    or entry.get("photo_hashes", []) != photo_hashes
                 ):
                     raise HTTPException(
                         409,
@@ -63,7 +66,8 @@ class SupportDialogueService(BaseService):
 
     async def send(self, session_id, user_id, data, models):
         row = await self.get(session_id, user_id)
-        replay = self.replay(row["history"], data)
+        photo_hashes = [sha256(photo).hexdigest() for photo in data.photos]
+        replay = self.replay(row["history"], data, photo_hashes)
         if replay:
             return replay
         if row["ticket_id"]:
@@ -96,6 +100,8 @@ class SupportDialogueService(BaseService):
         normalized = message.casefold().rstrip(".!?")
         if data.action and (not is_ready(state) or data.choice_id):
             raise HTTPException(409, "Передача специалисту ещё не предложена. Обновите диалог.")
+        if data.photos and data.action is None:
+            raise HTTPException(422, "Фото можно отправить только вместе с заявкой")
         create_ticket = is_ready(state) and (
             data.action is not None or normalized in {"да", "yes", "отправить"}
         )
@@ -156,7 +162,7 @@ class SupportDialogueService(BaseService):
             finally:
                 await self.db.rollback()
         current = await self.get(session_id, user_id, lock=True)
-        replay = self.replay(current["history"], data)
+        replay = self.replay(current["history"], data, photo_hashes)
         if replay:
             return replay
         if current["version"] != row["version"]:
@@ -173,6 +179,10 @@ class SupportDialogueService(BaseService):
             ] + [{"role": "user", "content": message}]
             ticket = await self.db.support.create_ticket(session_id, user_id, details)
             ticket_id = ticket["id"]
+            if data.photos:
+                await self.db.support.add_ticket_photos(
+                    ticket_id, [(photo_media_type(photo), photo) for photo in data.photos]
+                )
             await self.db.support.add_event(
                 ticket_id, user_id, {"event": "created", "status": "open"}
             )
@@ -200,6 +210,7 @@ class SupportDialogueService(BaseService):
                 "question": data.message,
                 "choice_id": data.choice_id,
                 "action": data.action,
+                "photo_hashes": photo_hashes,
                 "response": reply.model_dump(mode="json"),
             },
         ]
@@ -213,16 +224,28 @@ class SupportDialogueService(BaseService):
             None if queue else user_id, status, offset, limit
         )
 
-    async def ticket(self, ticket_id, user_id):
+    async def _accessible_ticket(self, ticket_id, user_id):
         role = await self.role(user_id)
         ticket = await self.db.support.get_ticket(ticket_id)
         if not ticket or (ticket["user_id"] != user_id and role not in {"admin", "it"}):
             raise HTTPException(404, "Заявка не найдена")
+        return ticket
+
+    async def ticket(self, ticket_id, user_id):
+        ticket = await self._accessible_ticket(ticket_id, user_id)
         return {
             **ticket,
             "history": await self.db.support.ticket_history(ticket["session_id"]),
             "events": await self.db.support.events(ticket_id),
+            "photos": await self.db.support.list_ticket_photos(ticket_id),
         }
+
+    async def ticket_photo(self, ticket_id, photo_id, user_id):
+        await self._accessible_ticket(ticket_id, user_id)
+        photo = await self.db.support.get_ticket_photo(ticket_id, photo_id)
+        if photo is None:
+            raise HTTPException(404, "Фото не найдено")
+        return photo
 
     async def update_ticket(self, ticket_id, user_id, data):
         await self.role(user_id, staff=True)
