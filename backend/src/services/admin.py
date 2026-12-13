@@ -5,10 +5,15 @@ import bcrypt
 from src.config import settings
 from src.exceptions import UserNotFoundException
 import math, string, hashlib, asyncio
-from sqlalchemy import text
+from sqlalchemy import text, select, func
 from uuid import uuid4
-from datetime import datetime, timezone
-from src.models.enums import UserRole, Status
+from datetime import datetime, timedelta, timezone
+from src.models.enums import UserRole, Status, Role
+from src.models.messages import MessageORM
+from src.models.escalations import EscalationORM
+from src.models.conversations import ConversationORM
+from src.models.documents import DocumentORM
+from src.models.users import UsersORM
 from src.exceptions import NotificationRetryException
 from src.services.base import BaseService
 from src.ai.ingestion.base import KnowledgeSource
@@ -106,6 +111,88 @@ class AdminService(BaseService):
             return await self.db.escalations.get_page(
                 limit, offset, **({"work_status": work_status} if work_status else {})
             )
+        except DatabaseException as error:
+            raise AdminStorageException from error
+
+    async def get_analytics(self, days: int = 30) -> dict:
+        """Агрегаты для админ-дашборда: активность, качество ответов, эскалации, пробелы в базе знаний."""
+        since = datetime.now(timezone.utc) - timedelta(days=days)
+        try:
+            session = self.db.session
+            day = func.date_trunc('day', MessageORM.created_at)
+
+            question_rows = (await session.execute(
+                select(day, func.count())
+                .where(MessageORM.role == Role.user, MessageORM.created_at >= since)
+                .group_by(day).order_by(day)
+            )).all()
+
+            status_rows = (await session.execute(
+                select(MessageORM.response_meta['status'].astext, func.count())
+                .where(
+                    MessageORM.role == Role.assistant,
+                    MessageORM.created_at >= since,
+                    MessageORM.response_meta['status'].isnot(None),
+                )
+                .group_by(MessageORM.response_meta['status'].astext)
+            )).all()
+
+            esc_work_rows = (await session.execute(
+                select(EscalationORM.work_status, func.count())
+                .where(EscalationORM.created_at >= since)
+                .group_by(EscalationORM.work_status)
+            )).all()
+
+            top_unanswered = (await session.execute(
+                select(EscalationORM.question, func.count().label('cnt'))
+                .group_by(EscalationORM.question)
+                .order_by(func.count().desc())
+                .limit(10)
+            )).all()
+
+            user_rows = (await session.execute(
+                select(UsersORM.role, func.count()).group_by(UsersORM.role)
+            )).all()
+
+            conversations_total = (await session.execute(
+                select(func.count()).select_from(ConversationORM))).scalar_one()
+            conversations_new = (await session.execute(
+                select(func.count()).select_from(ConversationORM)
+                .where(ConversationORM.created_at >= since))).scalar_one()
+
+            documents_total = (await session.execute(
+                select(func.count()).select_from(DocumentORM))).scalar_one()
+            documents_archived = (await session.execute(
+                select(func.count()).select_from(DocumentORM)
+                .where(DocumentORM.is_archived.is_(True)))).scalar_one()
+
+            statuses = {name or 'unknown': count for name, count in status_rows}
+            answered = statuses.get('answered', 0)
+            answered_total = sum(statuses.values())
+
+            return {
+                'period_days': days,
+                'questions_per_day': [
+                    {'date': day_value.date().isoformat(), 'count': count}
+                    for day_value, count in question_rows
+                ],
+                'answer_statuses': statuses,
+                'auto_answer_rate': round(answered / answered_total, 3) if answered_total else None,
+                'escalations_by_work_status': {
+                    work: count for work, count in esc_work_rows
+                },
+                'escalations_total': (await session.execute(
+                    select(func.count()).select_from(EscalationORM))).scalar_one(),
+                'top_unanswered': [
+                    {'question': question[:200], 'count': count}
+                    for question, count in top_unanswered
+                ],
+                'users_by_role': {role.value: count for role, count in user_rows},
+                'conversations_total': conversations_total,
+                'conversations_new': conversations_new,
+                'documents_total': documents_total,
+                'documents_archived': documents_archived,
+            }
         except DatabaseException as error:
             raise AdminStorageException from error
 

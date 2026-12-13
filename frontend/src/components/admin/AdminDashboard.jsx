@@ -91,9 +91,13 @@ function HourlyChart({ data }) {
   );
 }
 
+const ROLE_LABELS = { kassir: "Кассиры", it: "IT-специалисты", admin: "Админы" };
+const WORK_STATUS_LABELS = { new: "Новые", in_progress: "В работе", resolved: "Решённые", closed: "Закрытые" };
+
 export default function AdminDashboard({ onNavigate }) {
   const [days, setDays] = useState(30);
   const [data, setData] = useState(null);
+  const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [rev, setRev] = useState(0);
@@ -103,8 +107,15 @@ export default function AdminDashboard({ onNavigate }) {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    adminRequest(`analytics/dashboard?days=${days}`, { signal: controller.signal })
-      .then((res) => { if (active) setData(res); })
+    Promise.all([
+      adminRequest(`analytics/dashboard?days=${days}`, { signal: controller.signal }),
+      adminRequest(`analytics?days=${days}`, { signal: controller.signal }).catch(() => null),
+    ])
+      .then(([res, systemRes]) => {
+        if (!active) return;
+        setData(res);
+        setMeta(systemRes);
+      })
       .catch((e) => { if (active) setError(errorLabel(e)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; controller.abort(); };
@@ -293,6 +304,46 @@ export default function AdminDashboard({ onNavigate }) {
               </div>
             )}
           </article>
+
+          {/* Ряд 4: Система — пользователи, диалоги, эскалации, документы */}
+          {meta && (
+            <>
+              <div className="ad-chart-head" style={{ marginTop: 24 }}>
+                <h3>Система и база знаний</h3>
+                <span>Накопительные показатели за всё время</span>
+              </div>
+              <div className="ad-kpi-grid">
+                <div className="ad-kpi-card">
+                  <span>Пользователи</span>
+                  <strong>{Object.values(meta.users_by_role || {}).reduce((a, b) => a + b, 0)}</strong>
+                  <small>
+                    {Object.entries(meta.users_by_role || {})
+                      .map(([role, count]) => `${ROLE_LABELS[role] || role}: ${count}`)
+                      .join(" · ") || "нет данных"}
+                  </small>
+                </div>
+                <div className="ad-kpi-card">
+                  <span>Диалоги</span>
+                  <strong>{meta.conversations_total ?? 0}</strong>
+                  <small>Новых за период: {meta.conversations_new ?? 0}</small>
+                </div>
+                <div className="ad-kpi-card" onClick={() => onNavigate("escalations")} style={{ cursor: "pointer" }}>
+                  <span>Эскалации (всего)</span>
+                  <strong>{meta.escalations_total ?? 0}</strong>
+                  <small>
+                    {Object.entries(meta.escalations_by_work_status || {})
+                      .map(([status, count]) => `${WORK_STATUS_LABELS[status] || status}: ${count}`)
+                      .join(" · ") || "за период не было"}
+                  </small>
+                </div>
+                <div className="ad-kpi-card" onClick={() => onNavigate("documents")} style={{ cursor: "pointer" }}>
+                  <span>Документы в базе знаний</span>
+                  <strong>{meta.documents_total ?? 0}</strong>
+                  <small>В архиве: {meta.documents_archived ?? 0} · Доля авто-ответов: {meta.auto_answer_rate != null ? `${Math.round(meta.auto_answer_rate * 100)}%` : "—"}</small>
+                </div>
+              </div>
+            </>
+          )}
         </>
       )}
     </section>

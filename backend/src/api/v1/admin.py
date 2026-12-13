@@ -211,6 +211,18 @@ async def get_conversation_messages(
         raise AdminStorageHTTPException from error
 
 
+@admin_router.get("/analytics")
+async def get_analytics(
+    admin_id: AdminIdDep,
+    service: AdminServiceDep,
+    days: int = Query(30, ge=1, le=365),
+):
+    try:
+        return await service.get_analytics(days)
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+
+
 @admin_router.get("/unanswered")
 async def get_unanswered(
     admin_id: AdminIdDep,
