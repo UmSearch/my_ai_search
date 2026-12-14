@@ -3,7 +3,7 @@ import { adminRequest } from "../../api/client";
 import { ROLE_LABELS } from "../AuthScreen";
 import { DELIVERY, WORK, SECTIONS, dateLabel, errorLabel, SafeLink, Badge } from "./AdminPanel";
 
-const blank = { title: "", content: "", source_url: "", url: "", role: "kassir", assigned_to: "", resolution: "", work_status: "new" };
+const blank = { title: "", content: "", source_url: "", url: "", role: "kassir", assigned_to: "", resolution: "", work_status: "new", vk_peer_id: "" };
 export default function AdminEditor({ section, editor, user, onBusy, onClose, onSaved }) {
     const editing = editor.mode === "edit";
   const viewing = editor.mode === "view";
@@ -23,6 +23,8 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
   const [confirmation, setConfirmation] = useState(null);
   const [tempPasswordInfo, setTempPasswordInfo] = useState(null);
   const [retry, setRetry] = useState(0);
+  const [rag, setRag] = useState(null);
+  const [ragBusy, setRagBusy] = useState(false);
   const dirty = viewing ? false : resolving ? Boolean(form.content?.trim()) : editing ? original && Object.keys(form).some((key) => form[key] !== original[key]) : Object.keys(blank).some((key) => form[key] !== blank[key]);
   const dialog = useRef(null); const locked = useRef(false); const closeRef = useRef(null);
   function close() { if (!locked.current && (!dirty || window.confirm("Закрыть без сохранения?"))) onClose(); }
@@ -83,14 +85,34 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
       perform("save", { cluster_key: record.cluster_key, title: form.title, content: form.content, source_url: form.source_url });
       return;
     }
-    const keys = importing ? ["url"] : section === "documents" ? (editing ? ["title", "content"] : ["title", "content", "source_url"]) : section === "users" ? ["role"] : ["assigned_to", "work_status", "resolution"];
+    const keys = importing ? ["url"] : section === "documents" ? (editing ? ["title", "content"] : ["title", "content", "source_url"]) : section === "users" ? ["role", "vk_peer_id"] : ["assigned_to", "work_status", "resolution"];
     if (section === "escalations") {
       if (form.work_status === "in_progress" && !form.assigned_to) { setError("Выберите ответственного."); return; }
       if (["resolved", "closed"].includes(form.work_status) && !form.resolution.trim()) { setError("Кратко напишите, чем закончилось обращение."); return; }
     }
-    const data = Object.fromEntries(keys.filter((key) => !editing || form[key] !== original[key]).map((key) => [key, key === "assigned_to" ? (form[key] ? Number(form[key]) : null) : form[key]]));
+    const data = Object.fromEntries(keys.filter((key) => !editing || form[key] !== original[key]).map((key) => [key, ["assigned_to", "vk_peer_id"].includes(key) ? (form[key] ? Number(form[key]) : null) : form[key]]));
     if (editing && !Object.keys(data).length) return;
     perform("save", data);
+  }
+  async function dismissCluster() {
+    if (!record?.cluster_key || busy) return;
+    setBusy(true); setError("");
+    try {
+      await adminRequest("analytics/unanswered/dismiss", { method: "POST", data: { cluster_key: record.cluster_key } });
+      onSaved("Кластер отклонён как спам / не по теме.");
+    } catch (e) { setError(errorLabel(e)); }
+    finally { setBusy(false); }
+  }
+  async function askRag() {
+    if (!record?.id || ragBusy) return;
+    setRagBusy(true); setRag(null); setError("");
+    try {
+      setRag(await adminRequest(`escalations/${record.id}/rag-suggestion`));
+    } catch (e) {
+      setError(e.userMessage || "Не удалось получить подсказку из базы знаний.");
+    } finally {
+      setRagBusy(false);
+    }
   }
   function field(key, title, options = {}) {
     const { multiline, ...attrs } = options;
@@ -121,6 +143,10 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
             {field("title", "Заголовок статьи в базе знаний", { maxLength: 512 })}
             {field("source_url", "Ссылка на источник", { type: "url", maxLength: 2048 })}
             {field("content", "Текст ответа для сотрудников", { multiline: true, maxLength: 300000, placeholder: "Напишите подробную инструкцию, которая решит этот вопрос..." })}
+            <div className="ad-dismiss-row">
+              <button type="button" className="ad-button" disabled={busy} onClick={dismissCluster}>Отклонить (спам / не по теме)</button>
+              <span className="ad-helper">Вопросы этого кластера уйдут из аналитики без создания статьи в базе знаний.</span>
+            </div>
           </> : importing ? field("url", "Ссылка на статью базы знаний", { type: "url", placeholder: "https://dreamkas.ru…", maxLength: 2048 }) : section === "documents" ? <>
             {field("title", "Название", { maxLength: 512 })}
             {editing ? <div className="ad-document-meta"><SafeLink url={record.source_url} /></div> : field("source_url", "Ссылка на источник", { type: "url", maxLength: 2048 })}
@@ -128,17 +154,39 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
           </> : section === "users" ? <>
             <label className="ad-field"><span>Роль</span><select value={form.role} disabled={self} onChange={(e) => change("role", e.target.value)}>{Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             {!self && <p className="ad-helper">После смены роли потребуется войти заново.</p>}
+            <label className="ad-field"><span>VK ID для уведомлений</span><input type="number" min={1} value={form.vk_peer_id ?? ""} onChange={(e) => change("vk_peer_id", e.target.value)} placeholder="peer_id пользователя или сообщества ВК" /></label>
+            <p className="ad-helper">Если заполнено — сотрудник получает уведомления об эскалациях в ВК наряду с дефолтным получателем из .env.</p>
             <div className="ad-document-meta"><Badge value={record.is_active ? "sent" : "failed"}>{record.is_active ? "Доступ открыт" : "Доступ заблокирован"}</Badge></div>
           </> : <>
-            <h3 className="ad-question">{record.question}</h3>
-            <div className="ad-action-line"><button type="button" className="ad-button" disabled={busy || !!dirty || (record.work_status === "in_progress" && record.assigned_to === user.id)} onClick={() => perform("save", { assigned_to: user.id, work_status: "in_progress" })}>Взять в работу</button></div>
-            <label className="ad-field"><span>Ответственный</span><select value={form.assigned_to} onChange={(e) => change("assigned_to", e.target.value)}><option value="">Не назначен</option>{form.assigned_to && !specialists.some((p) => String(p.id) === form.assigned_to) && <option value={form.assigned_to}>Недоступный сотрудник — выберите другого</option>}{specialists.map((p) => <option key={p.id} value={p.id}>{p.email}{p.id === user.id ? " (вы)" : ""}</option>)}</select></label>
+            <div className="ad-question-card">
+              <div className="ad-question-meta">
+                <span className={`ad-pill ${["resolved", "closed"].includes(record.work_status) ? "ad-pill--done" : record.work_status === "in_progress" ? "ad-pill--wip" : "ad-pill--new"}`}>{WORK[record.work_status] || record.work_status}</span>
+                <span className="ad-question-owner">{record.assigned_to ? record.assigned_to === user.id ? "Вы уже в работе" : "Уже взята в работу другим специалистом" : "Ответственный не назначен"}</span>
+              </div>
+              <h3 className="ad-question">{record.question}</h3>
+            </div>
+            <div className="ad-action-line"><button type="button" className="ad-button" disabled={busy || !!dirty || (record.work_status === "in_progress" && record.assigned_to === user.id)} onClick={() => perform("save", { assigned_to: user.id, work_status: "in_progress" })}>Взять в работу</button><button type="button" className="ad-button" disabled={ragBusy} onClick={askRag}>{ragBusy ? "Ищем в базе знаний…" : "💡 Подсказка из базы знаний"}</button></div>
+            {rag && (
+              <div className="ad-rag-suggestion">
+                <div className="ad-rag-head">💡 База знаний{rag.confidence != null ? ` · уверенность ${Math.round(rag.confidence * 100)}%` : ""}</div>
+                {rag.answer ? <>
+                  <p>{rag.answer}</p>
+                  {Boolean(rag.sources?.length) && (
+                    <div className="ad-rag-sources">
+                      {rag.sources.map((s, i) => s.url ? <a key={i} href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : <span key={i}>{s.title}</span>)}
+                    </div>
+                  )}
+                  <button type="button" className="ad-button ad-primary" onClick={() => change("resolution", rag.answer)}>Вставить в итог обращения</button>
+                </> : <p>По этому вопросу в базе знаний нет подтверждённого ответа — отвечайте по переписке с сотрудником.</p>}
+              </div>
+            )}
+            <label className="ad-field"><span>Ответственный</span><select value={form.assigned_to} onChange={(e) => change("assigned_to", e.target.value)}><option value="">Не назначен</option>{form.assigned_to && !specialists.some((p) => String(p.id) === form.assigned_to) && <option value={form.assigned_to}>Недоступный сотрудник — выберите другого</option>}{specialists.map((p) => <option key={p.id} value={p.id}>{p.email}{p.id === user.id ? " (вы)" : ""}{p.vk_peer_id ? " · VK" : ""}</option>)}</select></label>
             <label className="ad-field"><span>Статус</span><select value={form.work_status} onChange={(e) => change("work_status", e.target.value)}>{Object.entries(WORK).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             {field("resolution", "Итог обращения", { multiline: true, maxLength: 4000, required: ["resolved", "closed"].includes(form.work_status), placeholder: "Что сделали или почему закрыли обращение" })}
           </>}
         </fieldset></form>
         {resolving && record?.sample_conversation_id && <details className="ad-details"><summary>Посмотреть пример диалога</summary><Messages conversationId={record.sample_conversation_id} /></details>}
-        {section === "escalations" && <><details className="ad-details"><summary>Переписка</summary><Messages conversationId={record.conversation_id} /></details><div className="ad-delivery"><span>Уведомление VK: {DELIVERY[record.status]}</span>{record.status !== "sent" && <button className="ad-button" disabled={busy || !!dirty} onClick={() => perform("retry-notification")}>Повторить отправку</button>}</div></>}
+        {section === "escalations" && <><details className="ad-details" open><summary>Переписка с сотрудником</summary><Messages conversationId={record.conversation_id} /></details><div className="ad-delivery"><span>Уведомление VK: {DELIVERY[record.status]}</span>{record.status !== "sent" && <button className="ad-button" disabled={busy || !!dirty} onClick={() => perform("retry-notification")}>Повторить отправку</button>}</div></>}
         {editing && !confirmation && <div className="ad-advanced">
           {section === "documents" && (archived ? 
             <button className="ad-button ad-primary" disabled={busy} onClick={() => setConfirmation("restore")}>

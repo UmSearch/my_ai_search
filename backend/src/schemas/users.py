@@ -31,6 +31,7 @@ class User(BaseModel):
     id: int
     email: EmailStr
     role: UserRole
+    vk_peer_id: int | None = None
 
 
 class UserWithHashPassword(User):

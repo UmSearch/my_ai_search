@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Response
 from src.exceptions import SessionRevokedException, SessionRevokedHTTPException
 from src.api.dependencies import UserDataDep
-from src.schemas.users import UserRequestAdd, UserAdd, UserLogin
+from src.schemas.users import UserRequestAdd, UserLogin
 from src.services.auth import AuthService
 from src.api.dependencies import DBDep
 from src.exceptions import (

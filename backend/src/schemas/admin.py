@@ -80,6 +80,7 @@ class DocumentImport(AdminInput):
 class UserPatch(PatchInput):
     role: UserRole | None = None
     is_active: bool | None = None
+    vk_peer_id: int | None = None
 
 
 class EscalationPatch(AdminInput):
@@ -118,6 +119,10 @@ class UnansweredResolveRequest(AdminInput):
     cluster_key: str = Field(description="Ключ закрываемого кластера неотвеченных вопросов")
     title: str = Field(min_length=1, max_length=512, pattern=r"\S", description="Заголовок новой статьи в базе знаний")
     content: str = Field(min_length=1, max_length=300000, pattern=r"\S", description="Текст ответа, который будет проиндексирован для поиска")
+
+
+class UnansweredDismissRequest(AdminInput):
+    cluster_key: str = Field(description="Ключ отклоняемого (спам/не по теме) кластера неотвеченных вопросов")
     source_url: str = Field(max_length=2048, default="https://radik-search.ru", description="Ссылка на источник информации (по умолчанию внутренняя база знаний)")
 
     @field_validator("source_url")

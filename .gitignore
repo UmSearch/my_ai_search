@@ -30,3 +30,8 @@ rag_*.txt
 .idea/
 .vscode/
 .DS_Store
+
+# Runtime logs
+app_logs.txt
+backups/
+.docker/

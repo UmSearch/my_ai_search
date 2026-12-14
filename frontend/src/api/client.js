@@ -153,6 +153,31 @@ export function healthCheck() {
   return request("/health")
 }
 
+
+export function getBranding() {
+  return request("/branding", { cache: "no-store" })
+}
+
+
+// White-label: применяем настройки бренда при старте приложения.
+// При ошибке молча остаёмся по умолчанию — демо не должно падать.
+request("/branding")
+  .then((branding) => {
+    if (!branding) return
+    if (branding.product_name) {
+      document.title = branding.tagline
+        ? `${branding.product_name} — ${branding.tagline}`
+        : branding.product_name
+    }
+    if (branding.primary_color) {
+      document.documentElement.style.setProperty(
+        "--brand-primary",
+        branding.primary_color
+      )
+    }
+  })
+  .catch(() => {})
+
 export function getCurrentUser() {
   return request("/auth/me", { cache: "no-store", signal: AbortSignal.timeout(10000) })
 }
@@ -183,6 +208,14 @@ export function createConversation() {
 }
 
 
+export function getConversations() {
+  return request("/conversations")
+}
+
+export function deleteConversation(conversationId) {
+  return request(`/conversations/${conversationId}`, { method: "DELETE" })
+}
+
 export function getMessageHistory(conversationId) {
   return request(
     `/conversations/${conversationId}/messages`
@@ -205,6 +238,110 @@ export function sendMessage(
       request_id: requestId,
     }),
   })
+}
+
+
+export async function streamMessage(
+  conversationId,
+  message,
+  choiceId = null,
+  requestId = undefined,
+  { onPhase, onDelta, signal } = {}
+) {
+  let response
+
+  try {
+    response = await fetch(`${API_BASE_URL}/chat/messages/stream`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        conversation_id: conversationId,
+        message,
+        choice_id: choiceId,
+        request_id: requestId,
+      }),
+      signal,
+    })
+  } catch (error) {
+    throw new ApiError({
+      message: "Stream request failed",
+      userMessage:
+        "Не удалось связаться с сервером. Проверьте соединение и попробуйте ещё раз.",
+      code: "NETWORK_ERROR",
+      cause: error,
+    })
+  }
+
+  if (!response.ok || !response.body) {
+    let payload = null
+    try {
+      payload = await response.json()
+    } catch {
+      // Ответ без тела — обрабатываем как есть.
+    }
+    const code = payload?.code || "HTTP_ERROR"
+    if (response.status === 401) {
+      window.dispatchEvent(new Event("auth:expired"))
+    }
+    throw new ApiError({
+      message: payload?.message || `HTTP ${response.status}`,
+      userMessage: getUserMessage(response.status, code),
+      status: response.status,
+      code,
+      payload,
+    })
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  let finalReply = null
+  let streamError = null
+
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let boundary
+    while ((boundary = buffer.indexOf("\n\n")) !== -1) {
+      const frame = buffer.slice(0, boundary)
+      buffer = buffer.slice(boundary + 2)
+      if (!frame.trim() || frame.startsWith(":")) continue
+      let event = "message"
+      let data = ""
+      for (const line of frame.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7)
+        else if (line.startsWith("data: ")) data += line.slice(6)
+      }
+      let parsed = null
+      try {
+        parsed = JSON.parse(data)
+      } catch {
+        continue
+      }
+      if (event === "phase") onPhase?.(parsed?.text || "")
+      else if (event === "delta") onDelta?.(parsed?.text || "")
+      else if (event === "done") finalReply = parsed
+      else if (event === "error") streamError = parsed
+    }
+  }
+
+  if (streamError) {
+    throw new ApiError({
+      message: streamError.message || "Ошибка стрима",
+      userMessage: getUserMessage(null, streamError.code || "STREAM_ERROR"),
+      code: streamError.code || "STREAM_ERROR",
+    })
+  }
+  if (!finalReply) {
+    throw new ApiError({
+      message: "Stream finished without a reply",
+      userMessage: "Сервер прервал передачу ответа. Попробуйте ещё раз.",
+      code: "STREAM_INCOMPLETE",
+    })
+  }
+  return finalReply
 }
 
 

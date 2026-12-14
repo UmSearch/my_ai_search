@@ -20,7 +20,7 @@ from src.middleware.logging import RequestLoggingMiddleware
 from src.exceptions import BaseHTTPException
 from src.config import settings
 from src.middleware.ai_capacity import AICapacityMiddleware
-logging.basicConfig(level=logging.INFO)
+from src.api.v1.metrics import MetricsMiddleware, RateLimitMiddleware
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -56,6 +56,8 @@ app.add_middleware(CORSMiddleware,
     )
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(AICapacityMiddleware)
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(MetricsMiddleware)
 app.include_router(main_router)
 
 @app.exception_handler(BaseHTTPException)
@@ -104,4 +106,4 @@ if settings.ENABLE_DOCS:
 
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host='0.0.0.0', reload=True)
+    uvicorn.run("src.main:app", host='0.0.0.0', reload=True)

@@ -41,7 +41,6 @@ PyYAML==6.0.3
 rich==15.0.0
 rich-toolkit==0.20.3
 rignore==0.8.1
-sentry-sdk==2.66.1
 shellingham==1.5.4
 SQLAlchemy==2.0.51
 starlette==1.6.0
@@ -57,6 +56,5 @@ beautifulsoup4==4.15.0
 pytest==9.1.1
 pytest-asyncio==1.4.0
 bcrypt
-passlib==1.7.4
 PyJWT==2.13.0
 pypdf[image]==6.21.4

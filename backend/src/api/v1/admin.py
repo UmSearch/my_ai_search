@@ -1,7 +1,7 @@
 from uuid import UUID
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
-from src.api.dependencies import AdminIdDep, StaffIdDep, AdminServiceDep
+from src.api.dependencies import AdminIdDep, StaffIdDep, AdminServiceDep, rag_serviceDep
 from src.schemas.admin import (
     Page,
     DocumentCreate,
@@ -15,7 +15,7 @@ from src.schemas.conversations import ConversationSchema
 from src.schemas.documents import DocumentSchema, DocumentSummary
 from src.schemas.escalations import EscalationSchema
 from src.schemas.messages import MessageSchema
-from src.schemas.admin import UnansweredClusterSchema, AnalyticsOverviewSchema, UnansweredResolveRequest
+from src.schemas.admin import UnansweredClusterSchema, AnalyticsOverviewSchema, UnansweredResolveRequest, UnansweredDismissRequest
 from src.exceptions import (
     NoUserFoundException,
     NoUserFoundHTTPException,
@@ -117,6 +117,31 @@ async def get_escalations(
         raise AdminStorageHTTPException from error
 
 
+@admin_router.get("/escalations/{escalation_id}/rag-suggestion")
+async def escalation_rag_suggestion(
+    staff_id: StaffIdDep, service: AdminServiceDep, rag_service: rag_serviceDep, escalation_id: UUID
+):
+    """Черновик ответа по заявке из базы знаний: специалист не гуглит, а правит готовое."""
+    try:
+        escalation = await service.get_escalation_by_id(escalation_id)
+    except NoEscalationFoundException as error:
+        raise NoEscalationFoundHTTPException from error
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+    try:
+        result = await rag_service.answer(escalation.question)
+    except Exception as error:  # noqa: BLE001 — модель недоступна/исчерпан бюджет
+        raise HTTPException(
+            503, detail="База знаний временно недоступна. Попробуйте позже."
+        ) from error
+    return {
+        "status": result.status.value,
+        "answer": result.answer,
+        "confidence": result.confidence,
+        "sources": [{"title": s.title, "url": s.url} for s in result.sources],
+    }
+
+
 @admin_router.get("/escalations/{escalation_id}", response_model=EscalationSchema)
 async def get_escalation(
     staff_id: StaffIdDep, service: AdminServiceDep, escalation_id: UUID
@@ -207,6 +232,18 @@ async def get_conversation_messages(
         )
     except NoConversationFoundException as error:
         raise NoConversationFoundHTTPException from error
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+
+
+@admin_router.get("/analytics")
+async def get_analytics(
+    admin_id: AdminIdDep,
+    service: AdminServiceDep,
+    days: int = Query(30, ge=1, le=365),
+):
+    try:
+        return await service.get_analytics(days)
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error
 
@@ -359,6 +396,16 @@ async def get_analytics_overview(admin_id: AdminIdDep, service: AdminServiceDep,
         return await service.get_analytics_overview(days)
     except AdminStorageHTTPException as error:
         raise AdminConflictHTTPException from error
+
+@admin_router.post("/analytics/unanswered/dismiss", status_code=204)
+async def dismiss_unanswered_cluster(staff_id: StaffIdDep, service: AdminServiceDep, data: UnansweredDismissRequest):
+    try:
+        await service.dismiss_unanswered_cluster(data)
+    except AdminStorageHTTPException as error:
+        raise AdminConflictHTTPException from error
+    except AdminConflictException as error:
+        raise AdminConflictHTTPException from error
+
 
 @admin_router.post("/analytics/unanswered/resolve", response_model=DocumentSchema, status_code=201)
 async def resolve_unanswered_cluster(staff_id: StaffIdDep, service: AdminServiceDep, data: UnansweredResolveRequest):

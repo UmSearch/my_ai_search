@@ -38,3 +38,20 @@ async def get_messages_by_conversation_id(
         return await conversation_service.get_messages(conversation_id, user)
     except NoConversationFoundException as error:
         raise NoConversationFoundHTTPException from error
+
+
+@conversation_router.get("")
+async def list_my_conversations(user: UserDataDep, conversation_service: ConversationServiceDep):
+    return await conversation_service.list_conversations(user)
+
+
+@conversation_router.delete("/{conversation_id}", status_code=204)
+async def delete_conversation(
+    conversation_service: ConversationServiceDep, conversation_id: UUID, request: Request,
+) -> None:
+    token = request.cookies.get("access_token")
+    user = await get_current_user_data(conversation_service.db, token) if token else None
+    try:
+        await conversation_service.delete_conversation(conversation_id, user)
+    except NoConversationFoundException as error:
+        raise NoConversationFoundHTTPException from error

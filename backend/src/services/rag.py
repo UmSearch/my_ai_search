@@ -39,12 +39,12 @@ class RAGService(BaseService):
     @log_execution_time("RAG")
     async def answer(
         self, question: str, candidate_k: int = 40, lexical_k: int = 20,
-        top_k: int = 8, threshold: float = 0.03,
+        top_k: int = 8, threshold: float = 0.03, progress=None,
     ) -> RAGResultSchema:
         token = model_deadline.set(perf_counter() + settings.RAG_MODEL_BUDGET_SECONDS)
         try:
             return await asyncio.wait_for(
-                self._answer(question, candidate_k, lexical_k, top_k, threshold),
+                self._answer(question, candidate_k, lexical_k, top_k, threshold, progress=progress),
                 timeout=settings.RAG_MODEL_BUDGET_SECONDS,
             )
         finally:
@@ -57,9 +57,15 @@ class RAGService(BaseService):
         lexical_k: int = 20,
         top_k: int = 8,
         threshold: float = 0.03,
+        progress=None,
     ) -> RAGResultSchema:
         started = perf_counter()
 
+        def emit(text: str) -> None:
+            if progress is not None:
+                progress(text)
+
+        emit("Формулирую запрос…")
         search_query = await run_model(
             self.llm.rewrite_query,
             question,
@@ -154,6 +160,7 @@ class RAGService(BaseService):
 
         started = perf_counter()
 
+        emit("Ищу подходящие фрагменты документации…")
         original_scores = await run_model(
             self.reranker.rerank,
             question,
@@ -292,6 +299,7 @@ class RAGService(BaseService):
 
         started = perf_counter()
 
+        emit("Готовлю ответ по документации…")
         passages = collect_evidence(context, question)
         if not passages:
             return await self._unanswered(question, confidence=confidence)
