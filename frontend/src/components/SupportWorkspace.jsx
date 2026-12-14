@@ -7,7 +7,6 @@ import { pendingForSession, outgoingMessage } from "./supportPending";
 import "./SupportWorkspace.css";
 
 const STATUS = { open: "Новая", in_progress: "В работе", resolved: "Решена" };
-<<<<<<< HEAD
 const STATUS_META = {
   open: { label: "Новая", cls: "tk-pill--new" },
   in_progress: { label: "В работе", cls: "tk-pill--wip" },
@@ -19,11 +18,9 @@ const TICKET_SECTIONS = [
   { title: "Гипотезы и что нужно уточнить", keys: ["hypotheses", "unknowns"], tone: "tk-card--warn" },
   { title: "Обновления и дополнения", keys: ["problem_changes", "fact_changes", "additional_context"], tone: "" },
 ];
-=======
 const MAX_PHOTOS = 3;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
->>>>>>> origin/main
 const LABELS = { paper_facts: "Условия работы с бумагой", diagnostic_facts: "Уточнённые данные", problem_changes: "Изменения проблемы", performed_checks: "Выполненные проверки", receipt_facts: "Факты о кассе", completed_procedures: "Пройденные процедуры", problem: "Проблема", environment: "Окружение", impact: "Влияние", attempts: "Проверки", check_result: "Результат проверки", hypotheses: "Гипотезы — не подтверждены", unknowns: "Нужно уточнить", additional_context: "Дополнение", observations: "Ответы на вопросы", fact_changes: "Уточнения фактов", resolution: "Результат" };
 
 function readStorage(key) {
@@ -433,7 +430,6 @@ export default function SupportWorkspace({
             : <p className="tk-empty">Специалист рассмотрит обращение и добавит ответ здесь.</p>}
         </article>
       </> : detail ? <>
-<<<<<<< HEAD
         <button type="button" className="tk-back" disabled={busy} onClick={() => setDetail(null)}>← К списку заявок</button>
         <article className="tk-card tk-card--head">
           <div className="tk-head-row">
@@ -446,6 +442,17 @@ export default function SupportWorkspace({
         </article>
         <TicketSections details={detail.details} />
         {detail.details?.sources?.length > 0 && <details className="tk-card"><summary>Документы-источники · {detail.details.sources.length}</summary><Sources sources={detail.details.sources} /></details>}
+        {detail.photos?.length > 0 && <article className="tk-card">
+          <h4>Фото к заявке · {detail.photos.length}</h4>
+          <div className="support-ticket-photos">
+            {detail.photos.map((photo, index) => {
+              const url = `/api/v1/support/tickets/${detail.id}/photos/${photo.id}`;
+              return <a key={photo.id} href={url} target="_blank" rel="noreferrer">
+                <img src={url} alt={`Фото ${index + 1} к заявке`} loading="lazy" />
+              </a>;
+            })}
+          </div>
+        </article>}
         {detail.resolution && <article className="tk-card tk-card--done"><h4>Решение</h4><p className="tk-resolution-text">{detail.resolution}</p></article>}
         {staff && <form className="tk-card tk-staff-form" onSubmit={event => { event.preventDefault(); run(async () => { await request(`/support/tickets/${detail.id}`, { method: "PATCH", body: JSON.stringify({ ...edit, version: detail.version, assign_to_me: true }) }); await openTicket(detail.id); await loadTickets(); }); }}>
           <h4>Ваш ответ пользователю</h4>
@@ -465,29 +472,6 @@ export default function SupportWorkspace({
             <button className="support-primary" disabled={busy}>Сохранить и взять в работу</button>
             <button type="button" disabled={busy} onClick={() => run(() => openTicket(detail.id))}>Обновить данные</button>
           </div>
-=======
-        <button type="button" disabled={busy} onClick={() => setDetail(null)}>← К списку</button>
-        <h3>Заявка {detail.id}</h3><p>{STATUS[detail.status]} · {new Date(detail.created_at).toLocaleString()} · Исполнитель: {detail.assigned_to || "не назначен"}</p>
-        <dl className="support-facts">{Object.entries(detail.details).filter(([key]) => key in LABELS).map(([key, value]) => <div key={key}><dt>{LABELS[key] || key}</dt><dd><FactValue value={value} /></dd></div>)}</dl>
-        <Sources sources={detail.details.sources} />
-        {detail.photos?.length > 0 && <section aria-label="Фото к заявке">
-          <h4>Фото к заявке</h4>
-          <div className="support-ticket-photos">
-            {detail.photos.map((photo, index) => {
-              const url = `/api/v1/support/tickets/${detail.id}/photos/${photo.id}`;
-              return <a key={photo.id} href={url} target="_blank" rel="noreferrer">
-                <img src={url} alt={`Фото ${index + 1} к заявке`} loading="lazy" />
-              </a>;
-            })}
-          </div>
-        </section>}
-        {detail.resolution && <p className="support-resolution"><strong>Решение:</strong> {detail.resolution}</p>}
-        {staff && <form onSubmit={event => { event.preventDefault(); run(async () => { await request(`/support/tickets/${detail.id}`, { method: "PATCH", body: JSON.stringify({ ...edit, version: detail.version, assign_to_me: true }) }); await openTicket(detail.id); await loadTickets(); }); }}>
-          <label htmlFor="support-ticket-status">Статус</label><select id="support-ticket-status" disabled={busy} value={edit.status} onChange={event => setEdit({ ...edit, status: event.target.value })}>{Object.entries(STATUS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>
-          <label htmlFor="support-resolution">Решение (обязательно для закрытия)</label><textarea id="support-resolution" maxLength={4000} required={edit.status === "resolved"} value={edit.resolution} onChange={event => setEdit({ ...edit, resolution: event.target.value })} />
-          <label htmlFor="support-comment">Комментарий, видимый автору заявки</label><textarea id="support-comment" maxLength={2000} value={edit.comment} onChange={event => setEdit({ ...edit, comment: event.target.value })} />
-          <button className="support-primary" disabled={busy}>Сохранить и назначить на себя</button><button type="button" disabled={busy} onClick={() => run(() => openTicket(detail.id))}>Обновить карточку</button>
->>>>>>> origin/main
         </form>}
         {detail.history?.length > 0 && <details className="tk-card"><summary>Диалог диагностики · {detail.history.length} сообщ.</summary>
           <div className="support-conversation tk-transcript">{detail.history.map((message, index) => (
