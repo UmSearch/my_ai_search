@@ -20,7 +20,7 @@ from src.services.escalation import collect_notification_peers
 from src.ai.ingestion.base import KnowledgeSource
 from src.schemas.documents import DocumentAddSchema
 from src.schemas.admin import DocumentImport
-from src.schemas.admin import UnansweredResolveRequest
+from src.schemas.admin import UnansweredResolveRequest, UnansweredDismissRequest
 from src.exceptions import (
     NoResultFoundException,
     ObjectAlreadyExistsException,
@@ -605,6 +605,14 @@ class AdminService(BaseService):
             raise AdminStorageException from error 
 
     
+    async def dismiss_unanswered_cluster(self, data: UnansweredDismissRequest):
+        try:
+            await self.db.messages.mark_cluster_resolved(data.cluster_key, None)
+            await self.db.commit()
+        except DatabaseException as error:
+            await self.db.rollback()
+            raise AdminStorageException from error
+
     async def get_analytics_dashboard(self, days: int = 30):
         try:
             data = await self.db.messages.get_analytics_dashboard(days)

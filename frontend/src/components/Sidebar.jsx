@@ -60,6 +60,8 @@ export default function Sidebar({
 
   onSelectConversation,
 
+  onDeleteConversation,
+
   onNewConversation,
 
   onOpenAbout,
@@ -190,18 +192,22 @@ export default function Sidebar({
             ) : (
               kassirTickets.map((ticket) => {
                 const active = ticket.id === activeTicketId;
-                const badgeClass = ticket.hasReply
+                const badgeClass = ticket.isUnreadReply
                   ? "kassir-badge kassir-badge--reply"
-                  : ticket.status === "in_progress"
-                    ? "kassir-badge kassir-badge--work"
-                    : "kassir-badge kassir-badge--done";
-                const badgeText = ticket.hasReply
+                  : ticket.hasReply
+                    ? "kassir-badge kassir-badge--done"
+                    : ticket.status === "in_progress"
+                      ? "kassir-badge kassir-badge--work"
+                      : "kassir-badge kassir-badge--done";
+                const badgeText = ticket.isUnreadReply
                   ? "Есть ответ"
-                  : ticket.status === "in_progress"
-                    ? "В работе"
-                    : ticket.status === "resolved"
-                      ? "Решено"
-                      : "Новая";
+                  : ticket.hasReply
+                    ? "Решено"
+                    : ticket.status === "in_progress"
+                      ? "В работе"
+                      : ticket.status === "resolved"
+                        ? "Решено"
+                        : "Новая";
 
                 return (
                   <button
@@ -212,7 +218,7 @@ export default function Sidebar({
                   >
                     <div className="kassir-ticket-card__top">
                       <span className="kassir-ticket-card__num">
-                        {ticket.hasReply && <span className="kassir-dot" />}
+                        {ticket.isUnreadReply && <span className="kassir-dot" />}
                         № {ticket.number}
                       </span>
                       <span className={badgeClass}>{badgeText}</span>
@@ -264,11 +270,18 @@ export default function Sidebar({
             {conversations.map((conversation) => {
               const active = conversation.id === activeConversationId;
               return (
-                <button
+                <div
                   key={conversation.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   className={["conversation-item", active ? "is-active" : ""].join(" ")}
                   onClick={() => onSelectConversation(conversation.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      onSelectConversation(conversation.id)
+                    }
+                  }}
                 >
                   <span className="conversation-item__marker" />
                   <div className="conversation-item__body">
@@ -278,7 +291,21 @@ export default function Sidebar({
                     </div>
                     <p>{conversation.preview || "Новый диалог"}</p>
                   </div>
-                </button>
+                  {onDeleteConversation && (
+                    <button
+                      type="button"
+                      className="conversation-item__delete"
+                      title="Удалить диалог"
+                      aria-label="Удалить диалог"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onDeleteConversation(conversation.id)
+                      }}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>

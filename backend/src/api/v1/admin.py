@@ -15,7 +15,7 @@ from src.schemas.conversations import ConversationSchema
 from src.schemas.documents import DocumentSchema, DocumentSummary
 from src.schemas.escalations import EscalationSchema
 from src.schemas.messages import MessageSchema
-from src.schemas.admin import UnansweredClusterSchema, AnalyticsOverviewSchema, UnansweredResolveRequest
+from src.schemas.admin import UnansweredClusterSchema, AnalyticsOverviewSchema, UnansweredResolveRequest, UnansweredDismissRequest
 from src.exceptions import (
     NoUserFoundException,
     NoUserFoundHTTPException,
@@ -396,6 +396,16 @@ async def get_analytics_overview(admin_id: AdminIdDep, service: AdminServiceDep,
         return await service.get_analytics_overview(days)
     except AdminStorageHTTPException as error:
         raise AdminConflictHTTPException from error
+
+@admin_router.post("/analytics/unanswered/dismiss", status_code=204)
+async def dismiss_unanswered_cluster(staff_id: StaffIdDep, service: AdminServiceDep, data: UnansweredDismissRequest):
+    try:
+        await service.dismiss_unanswered_cluster(data)
+    except AdminStorageHTTPException as error:
+        raise AdminConflictHTTPException from error
+    except AdminConflictException as error:
+        raise AdminConflictHTTPException from error
+
 
 @admin_router.post("/analytics/unanswered/resolve", response_model=DocumentSchema, status_code=201)
 async def resolve_unanswered_cluster(staff_id: StaffIdDep, service: AdminServiceDep, data: UnansweredResolveRequest):

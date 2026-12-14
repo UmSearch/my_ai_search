@@ -208,6 +208,14 @@ export function createConversation() {
 }
 
 
+export function getConversations() {
+  return request("/conversations")
+}
+
+export function deleteConversation(conversationId) {
+  return request(`/conversations/${conversationId}`, { method: "DELETE" })
+}
+
 export function getMessageHistory(conversationId) {
   return request(
     `/conversations/${conversationId}/messages`

@@ -14,6 +14,8 @@ import {
   adminRequest,
   createConversation as createConversationRequest,
   getMessageHistory,
+  getConversations,
+  deleteConversation,
   getMyEscalations,
   sendMessage as sendMessageRequest,
   streamMessage as streamMessageRequest,
@@ -102,6 +104,27 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
   const isStaff = ["admin", "it"].includes(user?.role);
   const isKassir = Boolean(user) && !isStaff;
   const [kassirTickets, setKassirTickets] = useState([]);
+  const seenReplyIdsRef = useRef([]);
+  useEffect(() => {
+    let ids = [];
+    if (user?.id) {
+      try {
+        ids = JSON.parse(localStorage.getItem(`radic_seen_replies_${user.id}`) || "[]");
+      } catch {
+        ids = [];
+      }
+    }
+    seenReplyIdsRef.current = Array.isArray(ids) ? ids : [];
+  }, [user?.id]);
+
+  const markReplySeen = (ticketId) => {
+    if (seenReplyIdsRef.current.includes(ticketId)) return;
+    const next = [...seenReplyIdsRef.current, ticketId];
+    seenReplyIdsRef.current = next;
+    if (user?.id) {
+      localStorage.setItem(`radic_seen_replies_${user.id}`, JSON.stringify(next));
+    }
+  };
   const [activeTicketId, setActiveTicketId] = useState(null);
   const [kassirStatus, setKassirStatus] = useState({ canEscalate: false, canCancel: false, busy: false });
   const workspaceActionsRef = useRef(null);
@@ -278,6 +301,28 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
     );
   }, [conversations]);
 
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let cancelled = false;
+    getConversations()
+      .then((serverList) => {
+        if (cancelled || !Array.isArray(serverList)) return;
+        setConversations((current) => {
+          const serverItems = serverList.map((item) => ({
+            id: item.id,
+            title: item.title || "Новый диалог",
+            preview: item.preview || "Задайте первый вопрос",
+            updated_at: item.updated_at || item.created_at,
+          }));
+          const serverIds = new Set(serverItems.map((item) => item.id));
+          const localOnly = current.filter((item) => !serverIds.has(item.id));
+          return [...serverItems, ...localOnly];
+        });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?.id]);
+
 
   useEffect(() => {
     localStorage.setItem(
@@ -333,14 +378,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
         fetch("/api/v1/support/tickets?queue=false&limit=50", { credentials: "include" }).then(r => r.ok ? r.json() : []).catch(() => []),
       ]).then(([escList, ticketList]) => {
         if (!active) return;
-        const resolvedEsc = escList.filter(e => ["resolved", "closed"].includes(e.work_status) && e.resolution).length;
-        const resolvedDiag = ticketList.filter(t => t.status === "resolved").length;
-        const totalResolved = resolvedEsc + resolvedDiag;
-        if (prevResolvedRef.current !== null && totalResolved > prevResolvedRef.current) {
-          setReplyBanner("Специалист ответил на ваше обращение!");
-        }
-        prevResolvedRef.current = totalResolved;
-        setResolvedTicketsCount(totalResolved);
+
         const merged = [
           ...ticketList.map(t => ({
             id: t.id,
@@ -364,7 +402,17 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
             created_at: e.created_at,
           })),
         ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-        setKassirTickets(merged);
+        const withUnread = merged.map((t) => ({
+          ...t,
+          isUnreadReply: Boolean(t.hasReply) && !seenReplyIdsRef.current.includes(t.id),
+        }));
+        const unreadCount = withUnread.filter((t) => t.isUnreadReply).length;
+        if (prevResolvedRef.current !== null && unreadCount > prevResolvedRef.current) {
+          setReplyBanner("Специалист ответил на ваше обращение!");
+        }
+        prevResolvedRef.current = unreadCount;
+        setResolvedTicketsCount(unreadCount);
+        setKassirTickets(withUnread);
       });
     };
     checkReplies();
@@ -482,6 +530,25 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
     );
   }
 
+
+  async function handleDeleteConversation(conversationId) {
+    try {
+      await deleteConversation(conversationId);
+    } catch {
+      // сервер недоступен или уже удалён — убираем локально
+    }
+    setConversations((current) =>
+      current.filter((item) => item.id !== conversationId)
+    );
+    setMessagesByConversation((current) => {
+      const next = { ...current };
+      delete next[conversationId];
+      return next;
+    });
+    if (activeConversationId === conversationId) {
+      setActiveConversationId(null);
+    }
+  }
 
   function updateConversation(
     conversationId,
@@ -814,6 +881,15 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
         onSelectTicket={(ticket) => {
           setMobilePanel(null);
           setActiveTicketId(ticket.id);
+          if (ticket?.hasReply) {
+            markReplySeen(ticket.id);
+            setKassirTickets((current) =>
+              current.map((t) => (t.id === ticket.id ? { ...t, isUnreadReply: false } : t))
+            );
+            if (ticket.isUnreadReply) {
+              setResolvedTicketsCount((current) => Math.max(0, current - 1));
+            }
+          }
           workspaceActionsRef.current?.openTicket(ticket);
         }}
         onKassirAction={(action) => {
@@ -855,6 +931,8 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
           );
         }}
 
+        onDeleteConversation={handleDeleteConversation}
+
         onNewConversation={() => { setMobilePanel(null); createConversation(); }}
 
         onOpenAbout={() => { setMobilePanel(null); setAboutOpen(true); }}
@@ -881,8 +959,8 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
           <header className="mobile-toolbar">
             <button type="button" aria-label="Открыть историю диалогов" aria-controls="history-panel" aria-expanded={mobilePanel === "history"} onClick={() => setMobilePanel("history")}>☰</button>
             <strong>Умный поиск</strong>
-            <button type="button" className="mobile-details-button" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>
-            {isStaff && <button type="button" className="mobile-details-button" aria-controls="details-panel" aria-expanded={mobilePanel === "details"} onClick={() => setMobilePanel("details")}>Источники</button>}
+            {!isKassir && user?.role !== "it" && <button type="button" className="mobile-details-button" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>}
+            {isStaff && <button type="button" className="mobile-details-button" aria-controls="details-panel" aria-expanded={mobilePanel === "details"} onClick={() => setMobilePanel("details")}>{user?.role === "it" ? "Документы" : "Источники"}</button>}
           </header>
 
         {replyBanner && (

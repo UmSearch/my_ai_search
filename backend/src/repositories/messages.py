@@ -72,8 +72,15 @@ class MessageRepository(BaseRepository):
             .correlate(self.model)
             .scalar_subquery()
         )
-        condition = (self.model.role == "assistant") & (
-            self.model.response_meta["status"].astext == "not_found"
+        question_text = func.coalesce(
+            self.model.response_meta["question"].astext, prior_question
+        )
+        condition = (
+            (self.model.role == "assistant")
+            & (self.model.response_meta["status"].astext == "not_found")
+            & (func.length(func.btrim(question_text)) >= 4)
+            & (question_text.op("~")("[А-Яа-яЁёA-Za-z]"))
+            & (self.model.response_meta["resolved_document_id"].astext.is_distinct_from("dismissed"))
         )
         total = (
             await self._execute(
@@ -112,7 +119,9 @@ class MessageRepository(BaseRepository):
         conditions = (
             self.model.role == Role.assistant,
             self.model.response_meta["status"].astext == "not_found",
-            self.model.response_meta["resolved_document_id"].astext.is_(None)
+            self.model.response_meta["resolved_document_id"].astext.is_(None),
+            func.length(func.btrim(raw_q)) >= 4,
+            raw_q.op("~")("[А-Яа-яЁёA-Za-z]"),
         )
 
         return raw_q, norm_q, conditions
@@ -171,7 +180,7 @@ class MessageRepository(BaseRepository):
                 "answer_rate": answer_rate,
                 "open_clusters_count": open_clusters_count }
 
-    async def mark_cluster_resolved(self, cluster_key: str, document_id: UUID):
+    async def mark_cluster_resolved(self, cluster_key: str, document_id: UUID = None):
         
         try:
             message_ids = [
@@ -195,9 +204,10 @@ class MessageRepository(BaseRepository):
                 func.lower(func.trim(self.model.response_meta["question"].astext)) == cluster_key.strip().lower()
             )
         
+        resolved_value = str(document_id) if document_id is not None else "dismissed"
         stmt = stmt.values(
             response_meta = self.model.response_meta.op("||")(
-                {"resolved_document_id": str(document_id)}
+                {"resolved_document_id": resolved_value}
             )
         )
 

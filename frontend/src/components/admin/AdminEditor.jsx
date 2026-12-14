@@ -94,6 +94,15 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
     if (editing && !Object.keys(data).length) return;
     perform("save", data);
   }
+  async function dismissCluster() {
+    if (!record?.cluster_key || busy) return;
+    setBusy(true); setError("");
+    try {
+      await adminRequest("analytics/unanswered/dismiss", { method: "POST", data: { cluster_key: record.cluster_key } });
+      onSaved("Кластер отклонён как спам / не по теме.");
+    } catch (e) { setError(errorLabel(e)); }
+    finally { setBusy(false); }
+  }
   async function askRag() {
     if (!record?.id || ragBusy) return;
     setRagBusy(true); setRag(null); setError("");
@@ -134,6 +143,10 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
             {field("title", "Заголовок статьи в базе знаний", { maxLength: 512 })}
             {field("source_url", "Ссылка на источник", { type: "url", maxLength: 2048 })}
             {field("content", "Текст ответа для сотрудников", { multiline: true, maxLength: 300000, placeholder: "Напишите подробную инструкцию, которая решит этот вопрос..." })}
+            <div className="ad-dismiss-row">
+              <button type="button" className="ad-button" disabled={busy} onClick={dismissCluster}>Отклонить (спам / не по теме)</button>
+              <span className="ad-helper">Вопросы этого кластера уйдут из аналитики без создания статьи в базе знаний.</span>
+            </div>
           </> : importing ? field("url", "Ссылка на статью базы знаний", { type: "url", placeholder: "https://dreamkas.ru…", maxLength: 2048 }) : section === "documents" ? <>
             {field("title", "Название", { maxLength: 512 })}
             {editing ? <div className="ad-document-meta"><SafeLink url={record.source_url} /></div> : field("source_url", "Ссылка на источник", { type: "url", maxLength: 2048 })}
