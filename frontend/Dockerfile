@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 
 
 # =========================
@@ -13,7 +12,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 
 
-RUN --mount=type=cache,target=/root/.npm \
+RUN \
     npm ci
 
 
