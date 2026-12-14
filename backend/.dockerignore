@@ -2,6 +2,7 @@
 .gitignore
 
 .venv
+.venv-onec
 venv
 
 __pycache__
@@ -19,6 +20,7 @@ tests
 !.env.example
 rag_*.txt
 test_output/
+data/onec/
 
 .idea
 .vscode
