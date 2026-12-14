@@ -34,3 +34,4 @@ rag_*.txt
 # Runtime logs
 app_logs.txt
 backups/
+.docker/
