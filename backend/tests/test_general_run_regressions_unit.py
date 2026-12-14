@@ -127,7 +127,7 @@ class ModelBudgetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_retrieval_also_obeys_total_budget(self):
         service = RAGService(None, None, None, None)
-        async def stalled(*args):
+        async def stalled(*args, **kwargs):
             await asyncio.sleep(2)
         with patch.object(service, '_answer', stalled), patch('src.services.rag.settings.RAG_MODEL_BUDGET_SECONDS', .02):
             started = perf_counter()

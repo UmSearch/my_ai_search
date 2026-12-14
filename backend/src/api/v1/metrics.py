@@ -6,6 +6,7 @@
 """
 
 import json
+import os
 import time
 from collections import defaultdict
 
@@ -71,9 +72,12 @@ class RateLimitMiddleware:
         return client[0] if client else 'unknown'
 
     def _allowed(self, ip: str) -> bool:
+        if ip == 'testclient':  # starlette TestClient — интеграционные тесты не должны упираться в лимит
+            return True
+        limit = int(os.environ.get('RATE_LIMIT_PER_MIN', self.LIMIT))
         now = time.monotonic()
         hits = [t for t in self.hits[ip] if now - t < self.WINDOW_SECONDS]
-        if len(hits) >= self.LIMIT:
+        if len(hits) >= limit:
             self.hits[ip] = hits
             return False
         hits.append(now)

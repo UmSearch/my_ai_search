@@ -1,3 +1,4 @@
+import os
 from collections.abc import AsyncGenerator
 
 import pytest
@@ -15,6 +16,7 @@ from src.config import settings
 from src.main import app
 from src.utils.db import DBManager
 
+os.environ.setdefault('RATE_LIMIT_PER_MIN', '100000')  # интеграционные тесты не должны упираться в rate-limit
 
 TEST_DB_NAME = f"{settings.DB_NAME}_tests"
 
