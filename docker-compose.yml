@@ -9,7 +9,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-${DB_USER:?Set POSTGRES_USER or DB_USER}}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${DB_PASS:?Set POSTGRES_PASSWORD or DB_PASS}}
-      POSTGRES_DB: ${POSTGRES_DB:-${DB_NAME:?Set POSTGRES_DB or DB_NAME}}
+      POSTGRES_DB: &database ${LAVR_DB_NAME:-lavr_1c_erp}
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./deploy/init-db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro
@@ -38,14 +38,22 @@ services:
       DB_PORT: 5432
       DB_USER: ${POSTGRES_USER:-${DB_USER}}
       DB_PASS: ${POSTGRES_PASSWORD:-${DB_PASS}}
-      DB_NAME: ${APP_DB_NAME:-${POSTGRES_DB:-${DB_NAME}}}
+      DB_NAME: *database
+      BIND_ADDRESS: ${BIND_ADDRESS:-127.0.0.1}
+      DEMO_ROLE_REGISTRATION: ${DEMO_ROLE_REGISTRATION:-false}
+      ENABLE_DIAGNOSTICS: 'false'
+      # Не отправляем заявки пилота в старую группу поддержки.
+      VK_TOKEN: ""
+      VK_PEER_ID: "0"
       ENABLE_DOCS: 'false'
       CORS_ORIGINS: '[]'
       HF_HOME: /cache/huggingface
       PYTHONUNBUFFERED: '1'
     volumes:
       - hf_cache:/cache/huggingface
-      - ./backend/data/knowledge_assets:/backend/data/knowledge_assets:ro
+      - ./backend/src:/backend/src:ro
+      - ./backend/alembic.ini:/backend/alembic.ini:ro
+      - ./backend/data:/backend/data:ro
     gpus: all
     depends_on:
       db:
@@ -64,7 +72,7 @@ services:
     image: my_ai_search_frontend:${RELEASE_TAG:-latest}
     restart: unless-stopped
     ports:
-      - '${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-8080}:80'
+      - '${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:80'
     depends_on:
       app:
         condition: service_healthy

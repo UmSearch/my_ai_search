@@ -19,11 +19,22 @@ class SourceSchema(BaseModel):
     url: str
     score: float
 
+
+class AnswerIllustration(BaseModel):
+    """Номер строки и позиция значка в тексте ответа отсчитываются от нуля."""
+
+    filename: str
+    caption: str
+    line_index: int = Field(ge=0)
+    inline_offset: int | None = Field(default=None, ge=0)
+
+
 class RAGResultSchema(BaseModel):
     status: RAGStatus
     answer: str | None
     sources: list[SourceSchema] = Field(default_factory=list)
     confidence: float | None = None
     used_chunks: list[RAGChunkSourceSchema] = Field(default_factory=list)
+    illustrations: list[AnswerIllustration] = Field(default_factory=list)
 
 

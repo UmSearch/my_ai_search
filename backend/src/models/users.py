@@ -1,4 +1,4 @@
-from sqlalchemy import String, Boolean, Integer, text
+from sqlalchemy import String, Boolean, Enum, Integer, text
 
 from src.database import Base
 from sqlalchemy.orm import Mapped, mapped_column
@@ -15,5 +15,15 @@ class UsersORM(Base):
         Integer, nullable=False, server_default="0"
     )
     email: Mapped[str] = mapped_column(String(100), unique=True)
-    role: Mapped[UserRole] = mapped_column(nullable=False)
+    # В PostgreSQL используется прежний тип userrole. Аккаунты не мигрируем.
+    role: Mapped[UserRole] = mapped_column(
+        Enum(
+            UserRole,
+            name="userrole",
+            values_callable=lambda roles: [
+                "kassir" if role is UserRole.user else role.value for role in roles
+            ],
+        ),
+        nullable=False,
+    )
     hashed_password: Mapped[str] = mapped_column(String(150))

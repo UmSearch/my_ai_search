@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { adminRequest } from "../../api/client";
 import { ROLE_LABELS } from "../AuthScreen";
+import { ReplyText } from "../ReplyText";
 import { DELIVERY, WORK, SECTIONS, dateLabel, errorLabel, SafeLink, Badge } from "./AdminPanel";
 
-const blank = { title: "", content: "", source_url: "", url: "", role: "kassir", assigned_to: "", resolution: "", work_status: "new" };
+const blank = { title: "", content: "", source_url: "", url: "", role: "user", assigned_to: "", resolution: "", work_status: "new" };
 export default function AdminEditor({ section, editor, user, onBusy, onClose, onSaved }) {
     const editing = editor.mode === "edit";
   const viewing = editor.mode === "view";
@@ -134,11 +135,20 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
             <div className="ad-action-line"><button type="button" className="ad-button" disabled={busy || !!dirty || (record.work_status === "in_progress" && record.assigned_to === user.id)} onClick={() => perform("save", { assigned_to: user.id, work_status: "in_progress" })}>Взять в работу</button></div>
             <label className="ad-field"><span>Ответственный</span><select value={form.assigned_to} onChange={(e) => change("assigned_to", e.target.value)}><option value="">Не назначен</option>{form.assigned_to && !specialists.some((p) => String(p.id) === form.assigned_to) && <option value={form.assigned_to}>Недоступный сотрудник — выберите другого</option>}{specialists.map((p) => <option key={p.id} value={p.id}>{p.email}{p.id === user.id ? " (вы)" : ""}</option>)}</select></label>
             <label className="ad-field"><span>Статус</span><select value={form.work_status} onChange={(e) => change("work_status", e.target.value)}>{Object.entries(WORK).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            {field("resolution", "Итог обращения", { multiline: true, maxLength: 4000, required: ["resolved", "closed"].includes(form.work_status), placeholder: "Что сделали или почему закрыли обращение" })}
+            {field("resolution", "Ответ пользователю", { multiline: true, maxLength: 4000, required: ["resolved", "closed"].includes(form.work_status), placeholder: "Пользователь увидит ответ после решения или закрытия заявки." })}
           </>}
         </fieldset></form>
         {resolving && record?.sample_conversation_id && <details className="ad-details"><summary>Посмотреть пример диалога</summary><Messages conversationId={record.sample_conversation_id} /></details>}
-        {section === "escalations" && <><details className="ad-details"><summary>Переписка</summary><Messages conversationId={record.conversation_id} /></details><div className="ad-delivery"><span>Уведомление VK: {DELIVERY[record.status]}</span>{record.status !== "sent" && <button className="ad-button" disabled={busy || !!dirty} onClick={() => perform("retry-notification")}>Повторить отправку</button>}</div></>}
+        {section === "escalations" && <>
+          <details className="ad-details">
+            <summary>Переписка</summary>
+            <Messages escalationId={record.id} />
+          </details>
+          {user.role === "admin" && <div className="ad-delivery">
+            <span>Уведомление VK: {DELIVERY[record.status]}</span>
+            {record.status !== "sent" && <button className="ad-button" disabled={busy || !!dirty} onClick={() => perform("retry-notification")}>Повторить отправку</button>}
+          </div>}
+        </>}
         {editing && !confirmation && <div className="ad-advanced">
           {section === "documents" && (archived ? 
             <button className="ad-button ad-primary" disabled={busy} onClick={() => setConfirmation("restore")}>
@@ -185,12 +195,21 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
   </section></div>;
 }
 
-function Messages({ conversationId }) {
+function Messages({ conversationId, escalationId }) {
+  const endpoint = escalationId ? `escalations/${escalationId}` : `conversations/${conversationId}`;
   const [offset, setOffset] = useState(0); const [page, setPage] = useState(null); const [error, setError] = useState(""); const [retry, setRetry] = useState(0);
   useEffect(() => {
     let active = true; const controller = new AbortController(); setPage(null); setError("");
-    adminRequest(`conversations/${conversationId}/messages?limit=20&offset=${offset}`, { signal: controller.signal }).then((data) => { if (active) setPage(data); }).catch((e) => { if (active) setError(errorLabel(e)); });
+    adminRequest(`${endpoint}/messages?limit=20&offset=${offset}`, { signal: controller.signal }).then((data) => { if (active) setPage(data); }).catch((e) => { if (active) setError(errorLabel(e)); });
     return () => { active = false; controller.abort(); };
-  }, [conversationId, offset, retry]);
-  return <section className="ad-messages">{error ? <div className="ad-error" role="alert">{error}<button className="ad-button" onClick={() => setRetry((v) => v + 1)}>Повторить</button></div> : !page ? <p role="status">Загрузка сообщений…</p> : !page.items.length ? <p>Сообщений пока нет.</p> : <>{page.items.map((message) => <article key={message.id} className={`ad-message ad-message--${message.role}`}><header><strong>{message.role === "user" ? "Пользователь" : "Помощник"}</strong><time>{dateLabel(message.created_at)}</time></header><p>{message.content}</p>{message.response_meta?.sources?.map((source, i) => <div className="ad-message-source" key={i}><span>{source.title}</span> <SafeLink url={source.url} /></div>)}</article>)}<div className="ad-action-line"><button className="ad-button" disabled={offset === 0} onClick={() => setOffset((n) => Math.max(0, n - 20))}>← Раньше</button><button className="ad-button" disabled={offset + 20 >= page.total} onClick={() => setOffset((n) => n + 20)}>Позже →</button></div></>}</section>;
+  }, [endpoint, offset, retry]);
+  return <section className="ad-messages">{error ? <div className="ad-error" role="alert">{error}<button className="ad-button" onClick={() => setRetry((v) => v + 1)}>Повторить</button></div> : !page ? <p role="status">Загрузка сообщений…</p> : !page.items.length ? <p>Сообщений пока нет.</p> : <>{page.items.map((message) => <article key={message.id} className={`ad-message ad-message--${message.role}`}><header><strong>{message.role === "user" ? "Пользователь" : "Помощник"}</strong><time>{dateLabel(message.created_at)}</time></header>
+    {message.role === "assistant" ? (
+      <ReplyText
+        text={message.content}
+        messageId={message.id}
+        illustrations={message.response_meta?.reply?.illustrations}
+      />
+    ) : <p>{message.content}</p>}
+    {message.response_meta?.sources?.map((source, i) => <div className="ad-message-source" key={i}><span>{source.title}</span> <SafeLink url={source.url} /></div>)}</article>)}<div className="ad-action-line"><button className="ad-button" disabled={offset === 0} onClick={() => setOffset((n) => Math.max(0, n - 20))}>← Раньше</button><button className="ad-button" disabled={offset + 20 >= page.total} onClick={() => setOffset((n) => n + 20)}>Позже →</button></div></>}</section>;
 }

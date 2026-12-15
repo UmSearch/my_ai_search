@@ -1,8 +1,11 @@
 from uuid import uuid4
+import pytest
 from src.main import app
 from src.api.dependencies import get_rag_service
 from tests.fakes.rag import AnsweredFakeRAGService
 from tests.integration.test_support import account
+
+pytestmark = pytest.mark.usefixtures("enable_diagnostics")
 
 
 async def start(client):

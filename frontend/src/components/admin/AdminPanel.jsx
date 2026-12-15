@@ -5,7 +5,6 @@ import { Icon } from "../Icons";
 import { ROLE_LABELS } from "../AuthScreen";
 import AdminEditor from "./AdminEditor";
 import AdminDashboard from "./AdminDashboard";
-import SupportWorkspace from "../SupportWorkspace";
 import "./admin.css";
 
 export const SECTIONS = {
@@ -32,7 +31,7 @@ export function SafeLink({ url }) {
   return <a href={url} target="_blank" rel="noopener noreferrer">Источник ↗</a>;
 }
 
-export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutError }) {
+export default function AdminPanel({ user, onLogout, logoutBusy, logoutError }) {
   const isAdmin = user?.role === "admin";
   const visibleSections = useMemo(
     () => Object.entries(SECTIONS).filter(([key]) => isAdmin || key === "escalations"),
@@ -42,6 +41,7 @@ export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutE
   const [busy, setBusy] = useState(false);
   const [openTickets, setOpenTickets] = useState(0);
   const [ticketAlert, setTicketAlert] = useState("");
+  const [queueRevision, setQueueRevision] = useState(0);
   const prevTicketsRef = useRef(null);
 
   useEffect(() => {
@@ -59,7 +59,7 @@ export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutE
           if (!active) return;
           const total = data.total_open || 0;
           if (prevTicketsRef.current !== null && total > prevTicketsRef.current) {
-            setTicketAlert(`Поступила новая заявка от кассира! Открытых обращений: ${total}`);
+            setTicketAlert(`Поступила новая заявка. Открытых обращений: ${total}`);
           }
           prevTicketsRef.current = total;
           setOpenTickets(total);
@@ -77,7 +77,7 @@ export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutE
         <img src="/logo.png" alt="" />
         <div>
           <strong>Умный поиск</strong>
-          <span>{isAdmin ? "Управление" : "Поддержка IT"}</span>
+          <span>{isAdmin ? "Управление" : "Поддержка 1С"}</span>
         </div>
       </div>
       <nav aria-label="Разделы">
@@ -103,7 +103,6 @@ export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutE
             <small>{ROLE_LABELS[user.role] || user.role}</small>
           </div>
         </div>
-        {!isAdmin && <button className="ad-back" disabled={busy} onClick={onBack}>← К поиску</button>}
         <button className="ad-logout" disabled={busy || logoutBusy} onClick={onLogout}>{logoutBusy ? "Выходим…" : "Выйти"}</button>
         {logoutError && <p role="alert">{logoutError}</p>}
       </div>
@@ -112,42 +111,31 @@ export default function AdminPanel({ user, onBack, onLogout, logoutBusy, logoutE
       {ticketAlert && (
         <div className="ad-notice" role="status" style={{ margin: "16px 24px 0" }}>
           🔔 {ticketAlert}
-          <button className="ad-button" type="button" onClick={() => { setSection("escalations"); setTicketAlert(""); }} style={{ marginLeft: 12 }}>Открыть</button>
+          <button className="ad-button" type="button" disabled={busy} onClick={() => {
+            setSection("escalations");
+            setQueueRevision((value) => value + 1);
+            setTicketAlert("");
+          }} style={{ marginLeft: 12 }}>Открыть</button>
           <button aria-label="Закрыть уведомление" onClick={() => setTicketAlert("")}>×</button>
         </div>
       )}
       {section === "dashboard" ? (
         <AdminDashboard onNavigate={setSection} />
-      ) : section === "escalations" ? (
-        <Appeals user={user} onBusy={setBusy} busy={busy} />
       ) : (
-        <Resource key={section} section={section} user={user} onBusy={setBusy} />
+        <Resource key={`${section}-${queueRevision}`} section={section} user={user} onBusy={setBusy} />
       )}
     </main>
   </div>;
 }
 
-function Appeals({ user, onBusy, busy }) {
-  const [source, setSource] = useState("diagnosis");
-  return <section className="ad-content ad-appeals">
-    <div className="ad-heading"><h1>Обращения</h1></div>
-    <div className="ad-appeal-tabs" role="group" aria-label="Источник обращения">
-      <button className="ad-button" aria-pressed={source === "diagnosis"} disabled={busy} onClick={() => setSource("diagnosis")}>Из диагностики</button>
-      <button className="ad-button" aria-pressed={source === "search"} disabled={busy} onClick={() => setSource("search")}>Из поиска</button>
-    </div>
-    {source === "diagnosis" ? <SupportWorkspace user={user} embedded onBusy={onBusy} />
-      : <Resource section="escalations" user={user} onBusy={onBusy} compact />}
-  </section>;
-}
-
-function Resource({ section, user, onBusy, compact = false }) {
+function Resource({ section, user, onBusy }) {
   const info = SECTIONS[section];
   const [page, setPage] = useState({ items: [], total: 0 });
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [filter, setFilter] = useState(section === "escalations" ? "new" : "");
+  const [filter, setFilter] = useState(section === "escalations" && user.role === "admin" ? "new" : "");
   const [editor, setEditor] = useState(null);
   const [notice, setNotice] = useState("");
   const [overview, setOverview] = useState(null);
@@ -172,8 +160,8 @@ function Resource({ section, user, onBusy, compact = false }) {
   const filters = section === "escalations" ? { "": "Все обращения", ...WORK } : section === "documents" ? { "": "В поиске", archived: "Архив" } : null;
   const refresh = () => setRevision((v) => v + 1);
   const open = (row) => setEditor({ mode: section === "unanswered" ? "resolve" : section === "conversations" ? "view" : "edit", row });
-    return <section className={compact ? "ad-resource-inline" : "ad-content"}>
-    <div className="ad-heading"><div><h1>{compact ? "Обращения из поиска" : info.title}{!loading && !error && <span className="ad-heading-count">{page.total}</span>}</h1>{section === "unanswered" && <p>Вопросы, на которые пользователи не получили ответ. Нажмите на вопрос, чтобы добавить ответ в базу знаний.</p>}</div>{section === "documents" && <div className="ad-heading-actions"><button className="ad-button" onClick={() => setEditor({ mode: "create" })}>Написать документ</button><button className="ad-button ad-primary" onClick={() => setEditor({ mode: "import" })}>Добавить по ссылке</button></div>}</div>
+  return <section className="ad-content">
+    <div className="ad-heading"><div><h1>{info.title}{!loading && !error && <span className="ad-heading-count">{page.total}</span>}</h1>{section === "unanswered" && <p>Вопросы, на которые пользователи не получили ответ. Нажмите на вопрос, чтобы добавить ответ в базу знаний.</p>}</div>{section === "documents" && <div className="ad-heading-actions"><button className="ad-button" onClick={() => setEditor({ mode: "create" })}>Написать документ</button><button className="ad-button ad-primary" onClick={() => setEditor({ mode: "import" })}>Добавить по ссылке</button></div>}</div>
     {notice && <div className="ad-notice" role="status">✓ {notice}<button aria-label="Закрыть уведомление" onClick={() => setNotice("")}>×</button></div>}
     {section === "unanswered" && overview && (
       <div className="ad-overview">

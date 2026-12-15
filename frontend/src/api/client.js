@@ -171,6 +171,10 @@ export function registerUser(email, password, role) {
   })
 }
 
+export function getRegistrationRoles() {
+  return request("/auth/registration-roles", { cache: "no-store" })
+}
+
 export function logoutUser() {
   return request("/auth/logout", { method: "DELETE" })
 }
@@ -193,7 +197,6 @@ export function getMessageHistory(conversationId) {
 export function sendMessage(
   conversationId,
   message,
-  choiceId = null,
   requestId = undefined
 ) {
   return request("/chat/messages", {
@@ -201,7 +204,6 @@ export function sendMessage(
     body: JSON.stringify({
       conversation_id: conversationId,
       message,
-      choice_id: choiceId,
       request_id: requestId,
     }),
   })
@@ -216,5 +218,5 @@ export function adminRequest(path, { method = "GET", data, signal } = {}) {
 }
 
 export function getMyEscalations() {
-  return request("/conversations/my-escalations");
+  return request("/conversations/my-escalations", { cache: "no-store" });
 }

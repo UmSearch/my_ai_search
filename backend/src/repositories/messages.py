@@ -10,12 +10,31 @@ from src.repositories.mappers.mappers import MessageDataMapper
 from sqlalchemy import String, cast, desc, func, select, update 
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from src.models.conversations import ConversationORM
+from src.models.escalations import EscalationORM
 from src.models.enums import Role 
 
 
 class MessageRepository(BaseRepository):
     mapper = MessageDataMapper
     model = MessageORM
+
+    async def get_illustration_context(self, message_id: UUID, filename: str) -> tuple[int | None, bool] | None:
+        """Владелец и наличие заявки только для иллюстрации из сохранённого ответа."""
+        has_ticket = select(EscalationORM.id).where(
+            EscalationORM.conversation_id == self.model.conversation_id
+        ).exists()
+        query = (
+            select(ConversationORM.support_state["_chat_owner"].as_integer(), has_ticket)
+            .select_from(self.model)
+            .join(ConversationORM, self.model.conversation_id == ConversationORM.id)
+            .where(
+                self.model.id == message_id,
+                self.model.role == Role.assistant,
+                self.model.response_meta.contains({"reply": {"illustrations": [{"filename": filename}]}}),
+            )
+        )
+        row = (await self._execute(query)).one_or_none()
+        return (row[0], row[1]) if row is not None else None
 
     async def get_messages_by_conversation_id(self, conversation_id: UUID):
         query = (

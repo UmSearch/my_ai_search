@@ -181,7 +181,7 @@ def build_admin_indexer(db):
     return DocumentIndexerService(db, get_admin_chunker(), get_embedding_provider())
 
 
-def get_admin_service(db: DBDep, notification: NotificationProviderDep):
+def get_admin_service(db: DBDep, notification: NotificationProviderDep, request: Request):
     from src.ai.ingestion.registry import RegisteredKnowledgeSource
 
     return AdminService(
@@ -189,12 +189,25 @@ def get_admin_service(db: DBDep, notification: NotificationProviderDep):
         source=RegisteredKnowledgeSource(),
         indexer_factory=build_admin_indexer, 
         notification_provider=notification,
-        embedding_provider=get_embedding_provider()
+        embedding_provider=getattr(request.app.state, "models", {}).get("embedding"),
     )
 
 AdminServiceDep = Annotated[AdminService, Depends(get_admin_service)]
 
-async def check_optional_session(request: Request, db: DBDep):
+async def get_optional_user(request: Request, db: DBDep) -> UserDepSchema | None:
     token = request.cookies.get("access_token")
-    if token:
-        await get_current_user_data(db, token)
+    if not token:
+        return None
+    return await get_current_user_data(db, token)
+
+
+OptionalUserDep = Annotated[UserDepSchema | None, Depends(get_optional_user)]
+
+
+async def get_search_user(user: OptionalUserDep) -> UserDepSchema | None:
+    if user is not None and user.role is UserRole.it:
+        raise PermissionHTTPError
+    return user
+
+
+SearchUserDep = Annotated[UserDepSchema | None, Depends(get_search_user)]

@@ -5,7 +5,7 @@ import {
 } from "react";
 
 import { Icon } from "./Icons.jsx";
-import { ReplyText } from "./SupportWorkspace";
+import { ReplyText } from "./ReplyText";
 
 
 function AssistantIcon() {
@@ -144,9 +144,6 @@ export default function ChatArea({
   sending,
   loading,
   onSend,
-  scrollTargetId,
-  onScrollTargetHandled,
-  user,
 }) {
   const [value, setValue] = useState("");
   const [copiedMessageId, setCopiedMessageId] = useState(null);
@@ -165,40 +162,6 @@ export default function ChatArea({
       behavior: "smooth",
     });
   }, [messages, sending]);
-
-
-  useEffect(() => {
-    if (!scrollTargetId) {
-      return;
-    }
-
-    const target = document.getElementById(
-      `message-${scrollTargetId}`
-    );
-
-    if (target) {
-      target.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-
-      target.classList.add(
-        "message-highlight"
-      );
-
-      setTimeout(() => {
-        target.classList.remove(
-          "message-highlight"
-        );
-      }, 900);
-    }
-
-    onScrollTargetHandled?.();
-
-  }, [
-    scrollTargetId,
-    onScrollTargetHandled,
-  ]);
 
 
   useEffect(() => {
@@ -300,8 +263,8 @@ export default function ChatArea({
   return (
     <div className="chat-area">
       <aside className="knowledge-banner" aria-label="База знаний">
-        <strong>Спросите о Вики Принт, Пирит или АТОЛ</strong>
-        <a href="https://help.dreamkas.ru/kb/viki-printy/" target="_blank" rel="noopener noreferrer">Инструкции Вики Принт ↗</a>
+        <strong>База знаний 1С:ERP</strong>
+        <a href="https://its.1c.ru/db/erp25ltsdoc" target="_blank" rel="noopener noreferrer">Руководство 2.5 LTS ↗</a>
       </aside>
 
       <div
@@ -326,14 +289,8 @@ export default function ChatArea({
               </strong>
 
               <span>
-                Например: как заправить чековую ленту в Пирит 2Ф?
+                Например, как посмотреть другие цены на товар в форме подбора?
               </span>
-              {user?.role !== "it" && (
-                <button className="diagnosis-start" onClick={() => onSend("Диагностика")}>
-                  Помочь с неисправностью
-                </button>
-              )}
-
             </div>
           ) : (
             messages.map((message, messageIndex) => {
@@ -396,15 +353,12 @@ export default function ChatArea({
                           )}
 
                           <div className="message-text">
-                            <ReplyText text={message.content} />
+                            <ReplyText
+                              text={message.content}
+                              messageId={message.id}
+                              illustrations={message.illustrations}
+                            />
                           </div>
-                          {messageIndex === messages.length - 1 && message.choices?.length > 0 && (
-                            <div className="support-choices" role="group" aria-label="Варианты ответа">
-                              {message.choices.map(choice => (
-                                <button key={choice.id} disabled={sending} onClick={() => onSend(choice.label, choice.id)}>{choice.label}</button>
-                              ))}
-                            </div>
-                          )}
 
                         </div>
 
@@ -536,7 +490,7 @@ export default function ChatArea({
 
             onKeyDown={handleKeyDown}
 
-            placeholder="Спросите что-нибудь…"
+            placeholder="Задайте вопрос о 1С:ERP…"
 
             className="composer-input"
           />

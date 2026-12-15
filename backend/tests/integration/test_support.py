@@ -4,11 +4,14 @@ from uuid import uuid4
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
 from sqlalchemy import text
 
 from src.main import app
 from tests.conftest import test_session_maker as session_maker
 from src.services import atol_semantic_router
+
+pytestmark = pytest.mark.usefixtures("enable_diagnostics")
 
 
 async def account(client, email="cashier@example.com", role="kassir"):

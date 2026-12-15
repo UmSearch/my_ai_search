@@ -117,6 +117,10 @@ class AdminService(BaseService):
         except DatabaseException as error:
             raise AdminStorageException from error
 
+    async def get_escalation_messages(self, escalation_id, limit=50, offset=0):
+        escalation = await self.get_escalation_by_id(escalation_id)
+        return await self.get_messages_by_conversation_id(escalation.conversation_id, limit, offset)
+
     async def update_escalation(self, escalation_id, data):
         try:
             existing = await self.db.escalations.get_one(
@@ -475,17 +479,8 @@ class AdminService(BaseService):
 
     async def get_notifications_summary(self):
         try: 
-            search_new = (await self.db.messages.session.execute(
-                text("SELECT COUNT(*) FROM escalations WHERE work_status = 'new'")
-            )).scalar_one()
-            diag_open = (await self.db.messages.session.execute(
-                text("SELECT COUNT(*) FROM support_tickets WHERE status = 'open'")
-            )).scalar_one()
-            return {
-                "search_new": search_new,
-                "diag_open": diag_open,
-                "total_open": search_new + diag_open,
-            }
+            search_new = await self.db.escalations.count_new()
+            return {"search_new": search_new, "diag_open": 0, "total_open": search_new}
         except DatabaseException as error:
             raise AdminStorageException from error
 

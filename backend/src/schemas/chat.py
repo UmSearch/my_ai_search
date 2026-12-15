@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 from enum import StrEnum
 from uuid import UUID, uuid4
 from src.schemas.support import SupportChoice
+from src.schemas.rag import AnswerIllustration
 
 class ChatStatus(StrEnum):
     ANSWERED = 'answered'
@@ -27,6 +28,7 @@ class ChatResponse(BaseModel):
     status: ChatStatus
     answer: str | None
     sources: list[SourceResponse] = Field(default_factory=list)
+    illustrations: list[AnswerIllustration] = Field(default_factory=list)
     confidence: float | None
     choices: list[SupportChoice] = Field(default_factory=list)
     phase: str | None = None

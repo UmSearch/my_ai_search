@@ -1,7 +1,8 @@
 import os
 
 from src.ai.ingestion.onec.archive import Archive
-from src.ai.ingestion.onec.catalog import Page, ROOT, SOURCE
+from src.ai.ingestion.onec.catalog import Page, ROOT
+from src.ai.onec_assets import SOURCE
 
 
 async def index(archive: Archive, pages: list[Page], force: bool) -> None:

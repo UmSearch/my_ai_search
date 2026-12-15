@@ -13,11 +13,11 @@ export default function SessionApp() {
 
   useEffect(() => {
     let active = true;
-        getCurrentUser().then((current) => {
+    getCurrentUser().then((current) => {
       if (!active) return;
       if (current?.id && current?.email) {
         setUser(current);
-        setView(current.role === "admin" ? "admin" : "chat");
+        setView("signed-in");
       } else setView("auth");
     }).catch(() => {
       if (!active) return;
@@ -65,25 +65,20 @@ export default function SessionApp() {
       setUser(current);
       setNotice("");
       setLogoutError("");
-      setView(current.role === "admin" ? "admin" : "chat");
+      setView("signed-in");
     }}
-    onGuest={() => { setUser(null); setView("chat"); }}
+    onGuest={() => { setUser(null); setView("guest"); }}
   />;
 
-  return <>
-    {view === "admin" && ["admin", "it"].includes(user?.role) && (
-      <AdminPanel user={user} onBack={() => setView("chat")} onLogout={logout} logoutBusy={logoutBusy} logoutError={logoutError} />
-    )}    
-    <div style={{ height: "100%", display: view === "admin" ? "none" : "block" }}>
+  const session = { user, onLogout: logout, logoutBusy, logoutError };
+  if (user?.role === "admin" || user?.role === "it") {
+    return <AdminPanel key={user.id} {...session} />;
+  }
+  return (
     <App
-    onAdmin={() => setView("admin")}
-    key={user ? `user-${user.id}` : "guest"}
-    user={user}
-    onLogin={() => { setNotice(""); setView("auth"); }}
-    onLogout={logout}
-    logoutBusy={logoutBusy}
-    logoutError={logoutError}
-  />
-    </div>
-  </>;
+      key={user?.id ?? "guest"}
+      {...session}
+      onLogin={() => { setNotice(""); setView("auth"); }}
+    />
+  );
 }

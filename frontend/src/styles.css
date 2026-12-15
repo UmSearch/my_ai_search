@@ -34,20 +34,76 @@
   --details-reserved-width: 350px;
 }
 
-.diagnosis-start, .chat-thread .support-choices button {
-  padding: 10px 14px;
+.support-reply > * + * { margin-top: 8px; }
+.support-manual-image { display: block; max-width: 100%; height: auto; margin-top: 10px; border-radius: 10px; }
+.support-references summary { width: fit-content; color: var(--green-800); font-size: 13px; cursor: pointer; }
+.support-sources { padding-left: 20px; overflow-wrap: anywhere; }
+.support-sources a { color: var(--green-800); }
+.support-sources blockquote { margin: 8px 0; padding-left: 14px; border-left: 2px solid var(--line); }
+
+.manual-preview, .manual-icon {
+  padding: 0;
+  background: white;
   border: 1px solid var(--line);
-  border-radius: 12px;
   color: var(--green-900);
+  cursor: zoom-in;
+}
+.manual-preview {
+  display: block;
+  position: relative;
+  width: min(100%, 440px);
+  aspect-ratio: 2 / 1;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.manual-preview img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+.manual-preview span {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: #ffffffed;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.manual-preview:hover, .manual-icon:hover { border-color: var(--green-700); }
+.manual-icon { vertical-align: middle; border-radius: 4px; }
+.manual-icon img { display: block; max-width: 6em; max-height: 1.5em; }
+.manual-viewer {
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: white;
+}
+.manual-viewer::backdrop { background: rgb(5 29 22 / 65%); }
+.manual-viewer img { display: block; margin: auto; max-width: 100%; max-height: 80dvh; object-fit: contain; }
+.manual-viewer__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.manual-viewer__toolbar a { display: flex; align-items: center; gap: 6px; color: var(--green-800); }
+.manual-viewer__toolbar button {
+  border-radius: 8px;
+  border: 0;
+  padding: 8px 12px;
   background: var(--green-050);
+  color: var(--green-900);
 }
-.chat-thread .support-choices button:disabled { opacity: .5; }
-.chat-thread .support-choices button:focus-visible {
-  outline: 2px solid var(--green-700);
-  outline-offset: 2px;
-}
-
-
 * {
   box-sizing: border-box;
 }
@@ -2252,9 +2308,9 @@ span:not(.details-chevron) {
   }
 }
 
-.knowledge-banner { display:flex; align-items:center; gap:16px; margin:16px 24px 0; padding:16px 20px; border:1px solid #dce6ed; border-radius:18px; background:linear-gradient(120deg,#f2f8fc,#f4f4ff); flex-shrink:0; }
-.knowledge-banner strong { flex:1; color:#26334b; font-size:14px; }
-.knowledge-banner a { color:#4563b2; font-size:12px; font-weight:600; }
+.knowledge-banner { display:flex; align-items:center; gap:16px; margin:16px 24px 0; padding:16px 20px; border:1px solid var(--line); border-radius:18px; background:var(--green-050); flex-shrink:0; }
+.knowledge-banner strong { flex:1; color:var(--ink); font-size:14px; }
+.knowledge-banner a { color:var(--green-800); font-size:12px; font-weight:600; }
 @media(max-width:760px) { .knowledge-banner { margin:10px 12px 0; padding:12px; gap:9px; flex-wrap:wrap; } .knowledge-banner a { margin-left:auto; } }
 
 
@@ -2609,220 +2665,69 @@ span:not(.details-chevron) {
 }
 
 
-/* =========================================================
-   KASSIR SIDEBAR & TICKETS UI
-   ========================================================= */
-
-.kassir-sidebar-top {
+.my-tickets-button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-}
-
-.kassir-sidebar-top .sidebar-brand {
-  flex: 1;
-  min-width: 0;
-}
-
-.kassir-menu-btn {
-  width: 40px;
-  height: 32px;
   flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 2px solid rgba(255, 255, 255, 0.85);
-  border-radius: 10px;
-  background: transparent;
-  color: #ffffff;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  transition: background 0.15s ease;
-}
-
-.kassir-menu-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.sidebar.is-collapsed .kassir-menu-btn {
-  display: none;
-}
-
-.kassir-popover {
-  position: absolute;
-  top: 56px;
-  right: 11px;
-  z-index: 130;
-  min-width: 215px;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #ffffff;
-  box-shadow: 0 14px 36px rgba(6, 45, 34, 0.24);
-  display: grid;
-  gap: 2px;
-}
-
-.kassir-popover button {
-  width: 100%;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 13.5px;
-  font-weight: 500;
-  text-align: left;
-  transition: background 0.14s ease, color 0.14s ease;
-}
-
-.kassir-popover button:hover:not(:disabled) {
-  background: var(--green-050);
-  color: var(--green-900);
-}
-
-.kassir-popover button:disabled {
-  opacity: 0.42;
-}
-
-.kassir-all-btn {
   width: 100%;
   margin-top: 14px;
   padding: 11px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid #ffffff26;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.09);
-  color: #ffffff;
+  background: #ffffff17;
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.my-tickets-button:hover { background: #ffffff29; }
+.my-tickets-button span { color: #d9eee4; }
+.sidebar.is-collapsed .my-tickets-button { display: none; }
+
+.my-tickets {
+  width: min(570px, calc(100vw - 28px));
+  max-height: 82dvh;
+  margin: auto;
+  padding: 0 22px 18px;
+  border: 0;
+  border-radius: 20px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.my-tickets::backdrop { background: #07241c66; }
+.my-tickets header, .ticket-meta, .reply-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 13.5px;
+  gap: 12px;
+}
+.my-tickets header {
+  position: sticky;
+  top: 0;
+  padding: 14px 0;
+  background: white;
+}
+.my-tickets h2 { margin: 0; font-size: 21px; }
+.my-tickets button, .reply-notice button {
+  border: 0;
+  background: none;
+  color: var(--green-800);
   font-weight: 600;
-  transition: background 0.15s ease;
 }
-
-.kassir-all-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.kassir-all-btn__count {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.kassir-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ff6b6b;
-  flex-shrink: 0;
-}
-
-.sidebar.is-collapsed .kassir-all-btn {
-  display: none;
-}
-
-.kassir-ticket-list {
-  min-height: 0;
-  flex: 1;
-  margin-top: 8px;
-  padding-right: 2px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow-y: auto;
-  overflow-x: hidden;
-}
-
-.sidebar.is-collapsed .kassir-ticket-list {
-  display: none;
-}
-
-.kassir-ticket-card {
-  width: 100%;
-  padding: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+.my-tickets header button { font-size: 22px; width: 40px; height: 40px; }
+.my-tickets article { padding: 18px 0; border-top: 1px solid var(--line); }
+.ticket-meta { color: #526c60; font-size: 13px; }
+.ticket-meta span { font-weight: 600; color: var(--green-800); }
+.my-tickets h3 { margin: 8px 0 0; font-size: 16px; line-height: 1.5; }
+.ticket-answer, .reply-notice {
+  margin-top: 12px;
+  padding: 12px 16px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  color: #ffffff;
-  text-align: left;
-  display: grid;
-  gap: 6px;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  background: var(--green-050);
+  font-size: 14px;
+  line-height: 1.55;
 }
-
-.kassir-ticket-card:hover {
-  background: rgba(255, 255, 255, 0.11);
-}
-
-.kassir-ticket-card.is-active {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(157, 223, 197, 0.55);
-}
-
-.kassir-ticket-card__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.kassir-ticket-card__num {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.72);
-}
-
-.kassir-ticket-card__title {
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.38;
-  color: #ffffff;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.kassir-ticket-card__bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.62);
-}
-
-.kassir-badge {
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.kassir-badge--reply {
-  background: rgba(255, 107, 107, 0.22);
-  border: 1px solid rgba(255, 107, 107, 0.55);
-  color: #ffb8b8;
-}
-
-.kassir-badge--work {
-  background: rgba(114, 214, 177, 0.18);
-  border: 1px solid rgba(114, 214, 177, 0.45);
-  color: #a9f0d4;
-}
-
-.kassir-badge--done {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  color: rgba(255, 255, 255, 0.8);
-}
+.ticket-answer p { margin: 5px 0 0; white-space: pre-wrap; }
+.reply-notice { margin-inline: 16px; flex-wrap: wrap; }

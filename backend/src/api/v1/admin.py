@@ -129,6 +129,24 @@ async def get_escalation(
         raise AdminStorageHTTPException from error
 
 
+@admin_router.get("/escalations/{escalation_id}/messages", response_model=Page[MessageSchema])
+async def get_escalation_messages(
+    staff_id: StaffIdDep,
+    service: AdminServiceDep,
+    escalation_id: UUID,
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    try:
+        return await service.get_escalation_messages(escalation_id, limit, offset)
+    except NoEscalationFoundException as error:
+        raise NoEscalationFoundHTTPException from error
+    except NoConversationFoundException as error:
+        raise NoConversationFoundHTTPException from error
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+
+
 @admin_router.patch("/escalations/{escalation_id}", response_model=EscalationSchema)
 async def update_escalation(
     staff_id: StaffIdDep,
@@ -347,7 +365,7 @@ async def get_specialists(staff_id: StaffIdDep, service: AdminServiceDep):
 
 
 @admin_router.get("/analytics/unanswered-clusters", response_model=Page[UnansweredClusterSchema])
-async def get_unanswered_clusters(staff_id: StaffIdDep, service: AdminServiceDep, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0)):
+async def get_unanswered_clusters(admin_id: AdminIdDep, service: AdminServiceDep, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0)):
     try:
         return await service.get_unanswered_clusters(limit, offset)
     except AdminStorageHTTPException as error:
@@ -361,7 +379,7 @@ async def get_analytics_overview(admin_id: AdminIdDep, service: AdminServiceDep,
         raise AdminConflictHTTPException from error
 
 @admin_router.post("/analytics/unanswered/resolve", response_model=DocumentSchema, status_code=201)
-async def resolve_unanswered_cluster(staff_id: StaffIdDep, service: AdminServiceDep, data: UnansweredResolveRequest):
+async def resolve_unanswered_cluster(admin_id: AdminIdDep, service: AdminServiceDep, data: UnansweredResolveRequest):
     try:
         return await service.resolve_unanswered_cluster(data)
     except AdminStorageHTTPException as error:

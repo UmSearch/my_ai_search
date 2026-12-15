@@ -1,13 +1,14 @@
-import { useRef, useState } from "react";
-import { loginUser, registerUser, getCurrentUser } from "../api/client";
+import { useEffect, useRef, useState } from "react";
+import { loginUser, registerUser, getCurrentUser, getRegistrationRoles } from "../api/client";
 
 export const ROLE_LABELS = {
-  kassir: "Кассир",
+  user: "Пользователь",
   it: "IT-специалист",
   admin: "Администратор",
 };
 
 export function authErrorMessage(error) {
+  if (error.code === "REGISTRATION_ROLE_DENIED") return "Эту роль может назначить только администратор.";
   if (error.code === "SESSION_REVOKED") return "Доступ к аккаунту закрыт. Обратитесь к администратору.";
   if (error.status === 401 || error.code === "USER_NOT_FOUND") return "Неверный email или пароль.";
   if (error.status === 409) return "Этот email уже зарегистрирован. Попробуйте войти.";
@@ -22,7 +23,8 @@ export default function AuthScreen({ onAuthenticated, onGuest, notice = "" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [role, setRole] = useState("kassir");
+  const [role, setRole] = useState("user");
+  const [roles, setRoles] = useState(["user"]);
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -30,8 +32,22 @@ export default function AuthScreen({ onAuthenticated, onGuest, notice = "" }) {
   const submitting = useRef(false);
   const registering = mode === "register";
 
+  useEffect(() => {
+    if (!registering) return;
+    let active = true;
+    getRegistrationRoles().then((items) => {
+      if (active && items.includes("user")) setRoles(items.filter((id) => ROLE_LABELS[id]));
+    }).catch(() => {
+      if (active) setRoles(["user"]);
+    });
+    return () => { active = false; };
+  }, [registering]);
+
   function changeMode(next) {
+    if (mode === next) return;
     setMode(next);
+    setRole("user");
+    setRoles(["user"]);
     setPassword("");
     setConfirmation("");
     setVisible(false);
@@ -79,19 +95,19 @@ export default function AuthScreen({ onAuthenticated, onGuest, notice = "" }) {
         <section className="auth-intro" aria-label="О сервисе">
           <a className="auth-brand" href="/" onClick={(event) => { event.preventDefault(); if (!busy) onGuest(); }}>
             <img src="/logo.png" alt="" />
-            <span>Умный поиск<small>База знаний по кассам</small></span>
+            <span>Умный поиск<small>LAVR · 1С:ERP</small></span>
           </a>
           <div className="auth-intro__body">
             <span className="auth-eyebrow">ЗНАНИЯ РЯДОМ</span>
             <h1>Меньше поисков.<br />Больше ясности.</h1>
-            <p>Задайте вопрос о Вики Принт, Пирит или АТОЛ — найдите ответ и проверьте его по источнику.</p>
+            <p>Задайте вопрос о работе в 1С:ERP. Найдите ответ и откройте нужный раздел руководства.</p>
             <div className="auth-example">
               <span>Например</span>
-              <p>Как выполнить возврат по номеру чека?</p>
+              <p>Как посмотреть другие цены на товар в форме подбора?</p>
               <div><span aria-hidden="true">✦</span> Ответы с опорой на документацию</div>
             </div>
           </div>
-          <a className="auth-knowledge" href="https://help.dreamkas.ru/kb/viki-printy/" target="_blank" rel="noreferrer">Инструкции Вики Принт ↗</a>
+          <a className="auth-knowledge" href="https://its.1c.ru/db/erp25ltsdoc" target="_blank" rel="noreferrer">Руководство 1С:ERP 2.5 LTS ↗</a>
         </section>
 
         <section className="auth-card" aria-labelledby="auth-title">
@@ -100,7 +116,7 @@ export default function AuthScreen({ onAuthenticated, onGuest, notice = "" }) {
             <button type="button" aria-pressed={registering} disabled={busy} onClick={() => changeMode("register")}>Регистрация</button>
           </div>
           <h2 id="auth-title">{registering ? "Создайте аккаунт" : "Рады видеть вас"}</h2>
-          <p className="auth-card__subtitle">{registering ? "Укажите email, пароль и вашу роль." : "Войдите, чтобы продолжить работу."}</p>
+          <p className="auth-card__subtitle">{registering ? "Укажите email и придумайте пароль." : "Войдите, чтобы продолжить работу."}</p>
           {notice && !success && <p className="auth-notice" role="status">{notice}</p>}
           {success && <p className="auth-success" role="status">{success}</p>}
           <form onSubmit={submit} aria-busy={busy}>
@@ -116,10 +132,12 @@ export default function AuthScreen({ onAuthenticated, onGuest, notice = "" }) {
               {registering && <>
                 <label htmlFor="auth-confirm">Повторите пароль</label>
                 <input id="auth-confirm" name="password-confirmation" type={visible ? "text" : "password"} autoComplete="new-password" required maxLength={72} value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
-                <label htmlFor="auth-role">Ваша роль</label>
-                <select id="auth-role" name="role" value={role} onChange={(e) => setRole(e.target.value)}>
-                  <option value="kassir">Кассир</option>
-                </select>
+                {roles.length > 1 && <>
+                  <label htmlFor="auth-role">Ваша роль</label>
+                  <select id="auth-role" name="role" value={role} onChange={(e) => setRole(e.target.value)}>
+                    {roles.map((id) => <option key={id} value={id}>{ROLE_LABELS[id]}</option>)}
+                  </select>
+                </>}
               </>}
               {error && <p className="auth-error" role="alert">{error}</p>}
               <button className="auth-submit" type="submit">{busy ? "Подождите…" : registering ? "Создать аккаунт" : "Войти"}<span aria-hidden="true">→</span></button>

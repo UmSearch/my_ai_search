@@ -9,13 +9,11 @@ from tempfile import NamedTemporaryFile
 from pydantic import BaseModel, TypeAdapter
 
 from src.ai.ingestion.onec.catalog import Page
-from src.ai.ingestion.onec.parser import IMAGE_MARKER, parse_article
+from src.ai.ingestion.onec.parser import parse_article
+from src.ai.onec_assets import DATA, DIRECTORY, IMAGE_FILE, IMAGE_MARKER, IMAGES, image_filename
 from src.schemas.documents import DocumentAddSchema
 
-DATA = Path(__file__).resolve().parents[4] / "data"
-DIRECTORY = Path("onec/erp25ltsdoc")
 CATALOG = TypeAdapter(list[Page])
-IMAGE_FILE = re.compile(r"[a-f0-9]{64}\.(png|jpg|gif|webp|bmp|tif)")
 
 
 def _write(path: Path, data: bytes) -> None:
@@ -61,7 +59,7 @@ class Archive:
         name = f"{hashlib.sha256(body).hexdigest()}.{extension}"
         if not IMAGE_FILE.fullmatch(name):
             raise ValueError("Недопустимый формат иллюстрации")
-        relative = DIRECTORY / "images" / name
+        relative = IMAGES / name
         target = self.data / relative
         if not target.is_file() or target.read_bytes() != body:
             _write(target, body)
@@ -80,7 +78,7 @@ class Archive:
             raise ValueError(f"Изменилось оглавление для {page.key}. Повторите загрузку.")
         for relative in set(snapshot.files.values()):
             path = Path(relative)
-            if path.parent != DIRECTORY / "images" or not IMAGE_FILE.fullmatch(path.name):
+            if not image_filename(relative):
                 raise ValueError("Неверный путь к локальному изображению")
             if hashlib.sha256((self.data / path).read_bytes()).hexdigest() != path.stem:
                 raise ValueError(f"Файл повреждён: {relative}. Повторите загрузку.")

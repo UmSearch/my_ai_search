@@ -7,12 +7,12 @@ from urllib.parse import quote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup, Tag
 
-from src.ai.ingestion.onec.catalog import ROOT, SOURCE, VERSION, Page
+from src.ai.ingestion.onec.catalog import ROOT, VERSION, Page
+from src.ai.onec_assets import SOURCE
 from src.schemas.documents import DocumentAddSchema, DocumentImage
 
 HEADING = re.compile(r"h[1-6]")
 BLOCKS = ["p", "table", "li", "pre", "blockquote", "img", "h1", "h2", "h3", "h4", "h5", "h6"]
-IMAGE_MARKER = re.compile(r"\[Иллюстрация (\d+)\]")
 CONTENT_LINK = re.compile(r"^(?:https://its\.1c\.ru)?/db/erp25ltsdoc/content/\d+/")
 
 

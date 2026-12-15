@@ -3,7 +3,15 @@ from uuid import UUID
 from src.services.base import BaseService
 from src.schemas.conversations import ConversationAddSchema
 from src.schemas.messages import MessageSchema
-from src.exceptions import NoResultFoundException, NoConversationFoundException
+from src.exceptions import (
+    DatabaseException,
+    IllustrationNotFoundException,
+    IllustrationStorageException,
+    NoResultFoundException,
+    NoConversationFoundException,
+)
+from src.models.enums import UserRole
+from src.schemas.users import UserDepSchema
 
 
 class ConversationService(BaseService):
@@ -30,3 +38,22 @@ class ConversationService(BaseService):
     async def get_messages(self, conversation_id: UUID, user=None) -> list[MessageSchema]:
         await self.accessible_state(conversation_id, user)
         return await self.db.messages.get_messages_by_conversation_id(conversation_id)
+
+    async def require_illustration_access(
+        self, message_id: UUID, filename: str, user: UserDepSchema | None,
+    ) -> None:
+        try:
+            context = await self.db.messages.get_illustration_context(message_id, filename)
+        except DatabaseException as error:
+            raise IllustrationStorageException from error
+        if context is None:
+            raise IllustrationNotFoundException
+        owner, has_ticket = context
+        if user and user.role is UserRole.it:
+            allowed = has_ticket
+        elif user and user.role is UserRole.admin:
+            allowed = True
+        else:
+            allowed = owner is None or (user is not None and user.id == owner)
+        if not allowed:
+            raise IllustrationNotFoundException

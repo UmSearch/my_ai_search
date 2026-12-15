@@ -1,4 +1,5 @@
 import logging
+from src.config import settings
 from src.services.conversation import ConversationService
 from src.services import conversation_diagnosis
 
@@ -46,7 +47,9 @@ class ChatService(BaseService):
                 return ChatResponse.model_validate({**meta["reply"], "message_id": entry.id})
         state = stored.get("diagnosis", {})
         active = state and state.get("_phase") not in {"resolved", "cancelled", "ticket_created"}
-        if active or data.choice_id or conversation_diagnosis.is_problem(data.message):
+        if settings.ENABLE_DIAGNOSTICS and (
+            active or data.choice_id or conversation_diagnosis.is_problem(data.message)
+        ):
             async def escalate():
                 return await self.escalation_service.escalate(
                     data.conversation_id, state.get("problem", data.message),
@@ -127,6 +130,7 @@ class ChatService(BaseService):
             answer=content if status != ChatStatus.NOT_FOUND else None,
             message=content if status == ChatStatus.NOT_FOUND else None,
             sources=sources,
+            illustrations=result.illustrations if status == ChatStatus.ANSWERED else [],
             confidence=result.confidence,
         )
         saved = await self.db.messages.add(

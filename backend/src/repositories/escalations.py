@@ -1,4 +1,4 @@
-from sqlalchemy import select, Integer
+from sqlalchemy import func, select, Integer
 from src.models.conversations import ConversationORM
 from src.repositories.base import BaseRepository
 from src.repositories.mappers.mappers import EscalationDataMapper
@@ -8,6 +8,10 @@ from src.models.escalations import EscalationORM
 class EscalationRepository(BaseRepository):
     mapper = EscalationDataMapper
     model = EscalationORM
+
+    async def count_new(self) -> int:
+        query = select(func.count()).select_from(self.model).where(self.model.work_status == "new")
+        return (await self._execute(query)).scalar_one()
 
     async def get_page(self, limit=50, offset=0, **filter_by):
         return await super().get_page(

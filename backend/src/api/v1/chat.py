@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, Request
-from src.api.dependencies import check_optional_session, get_current_user_data
+from fastapi import APIRouter
+from src.api.dependencies import ChatServiceDep, SearchUserDep
 from src.schemas.chat import ChatRequest, ChatResponse
 from src.exceptions import (
     NoConversationFoundException,
@@ -11,21 +11,17 @@ from src.exceptions import (
     RAGProcessingException,
     RAGProcessingHTTPException,
 )
-from src.api.dependencies import ChatServiceDep
 from src.core.logging import request_id_context
-chat_router = APIRouter(
-    prefix="/chat/messages", dependencies=[Depends(check_optional_session)]
-)
+
+chat_router = APIRouter(prefix="/chat/messages")
 
 
 @chat_router.post("")
 async def send_message(
-    chat_service: ChatServiceDep, request: ChatRequest, http_request: Request
+    user: SearchUserDep, chat_service: ChatServiceDep, request: ChatRequest
 ) -> ChatResponse:
     context_token = request_id_context.set(str(request.request_id))
     try:
-        token = http_request.cookies.get("access_token")
-        user = await get_current_user_data(chat_service.db, token) if token else None
         return await chat_service.send_message(request, user=user)
     except NoConversationFoundException:
         raise NoConversationFoundHTTPException

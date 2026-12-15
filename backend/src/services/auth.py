@@ -5,7 +5,9 @@ import jwt
 from datetime import datetime, timedelta, timezone
 
 from src.config import settings
+from src.models.enums import UserRole
 from src.exceptions import (
+    RegistrationRoleDeniedException,
     ObjectAlreadyExistsException,
     UserAlreadyExistsException,
     NoResultFoundException,
@@ -61,9 +63,15 @@ class AuthService(BaseService):
         except jwt.exceptions.DecodeError:
             raise HTTPException(status_code=401, detail="Неверный токен")
 
-    async def register_user(self, data: UserRequestAdd):
-        if data.role.value != "kassir":
-            raise HTTPException(403, "Роль сотрудника назначает администратор")
+    @staticmethod
+    def registration_roles(*, local_request: bool) -> tuple[UserRole, ...]:
+        if settings.DEMO_ROLE_REGISTRATION and settings.BIND_ADDRESS == "127.0.0.1" and local_request:
+            return UserRole.user, UserRole.it, UserRole.admin
+        return (UserRole.user,)
+
+    async def register_user(self, data: UserRequestAdd, *, local_request: bool = False):
+        if data.role not in self.registration_roles(local_request=local_request):
+            raise RegistrationRoleDeniedException
         hashed_password = self.hash_password(data.password)
         new_user_data = UserAdd(
             email=data.email,
@@ -127,14 +135,17 @@ class AuthService(BaseService):
 
     async def validate_session(self, data):
         try:
+            role = UserRole(data["role"])
             user = await self.db.users.get_one_or_none(id=data["user_id"])
+        except ValueError as error:
+            raise SessionRevokedException from error
         except DatabaseException as error:
             raise AuthUnavailableException from error
         if (
             user is None
             or not user.is_active
             or user.token_version != data.get("token_version", 0)
-            or user.role.value != data["role"]
+            or user.role != role
         ):
             raise SessionRevokedException
         return user

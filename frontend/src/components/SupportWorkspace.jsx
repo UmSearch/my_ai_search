@@ -1,4 +1,5 @@
-import { knowledgeSpace, isSourceUrl } from "../knowledge";
+import { knowledgeSpace } from "../knowledge";
+import { ReplyText, Sources } from "./ReplyText";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icons";
 import { createPortal } from "react-dom";
@@ -27,24 +28,6 @@ function encodePhoto(file) {
     reader.onerror = () => reject(new Error("Не удалось прочитать фото. Выберите его заново."));
     reader.readAsDataURL(file);
   });
-}
-
-function Sources({ sources = [] }) {
-  return <ul className="support-sources">{sources.filter(source => isSourceUrl(source.url)).map((source, index) => <li key={index}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a>{source.quote && <blockquote>{source.quote}</blockquote>}</li>)}</ul>;
-}
-
-export function ReplyText({ text }) {
-  const sources = [];
-  return <div className="support-reply">{text.split("\n").filter(line => line.trim()).map((line, index) => {
-    const picture = line.match(/^!\[([^\]]*)\]\((\/api\/v1\/knowledge-assets\/[a-f0-9]{64}\.png)\)$/);
-    if (picture) return <a key={index} href={picture[2]} target="_blank" rel="noreferrer"><img className="support-manual-image" src={picture[2]} alt={picture[1]} loading="lazy" /></a>;
-    const match = line.match(/^(.*?):\s*((?:https?:\/\/|\/api\/)[^\s]+)$/);
-    if (match && isSourceUrl(match[2])) {
-      sources.push({ title: match[1], url: match[2] });
-      return null;
-    }
-    return <p key={index}>{line}</p>;
-  })}{sources.length > 0 && <details className="support-references"><summary>Источники ({sources.length})</summary><Sources sources={sources} /></details>}</div>;
 }
 
 function FactValue({ value }) {

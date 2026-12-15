@@ -30,6 +30,6 @@ async def assign(email, role):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Назначение роли сотруднику поддержки")
     parser.add_argument("--email", required=True)
-    parser.add_argument("--role", choices=["it", "admin", "kassir"], required=True)
+    parser.add_argument("--role", choices=[role.value for role in UserRole], required=True)
     arguments = parser.parse_args()
     asyncio.run(assign(arguments.email, arguments.role))

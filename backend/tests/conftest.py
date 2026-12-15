@@ -33,6 +33,10 @@ test_engine = create_async_engine(
 
 test_session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
 
+@pytest.fixture
+def enable_diagnostics(monkeypatch):
+    monkeypatch.setattr(settings, "ENABLE_DIAGNOSTICS", True)
+
 async def override_get_db():
     async with DBManager(test_session_maker) as db:
         yield db

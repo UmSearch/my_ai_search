@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from src.config import settings
 from src.api.dependencies import require_trusted_origin
 from src.api.v1.health import health_router
 from src.api.v1.conversations import conversation_router
@@ -13,8 +14,13 @@ router.include_router(health_router)
 router.include_router(conversation_router)
 router.include_router(chat_router)
 router.include_router(auth_router)
-router.include_router(support_router)
 
 
+def require_diagnostics():
+    if not settings.ENABLE_DIAGNOSTICS:
+        raise HTTPException(404, "Диагностика отключена")
+
+
+router.include_router(support_router, dependencies=[Depends(require_diagnostics)])
 router.include_router(admin_router)
 router.include_router(knowledge_assets_router)

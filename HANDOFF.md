@@ -1,64 +1,6 @@
-# Передача программисту: агент диагностики
+# Архив сценариев кассовой диагностики
 
-Это демонстрационная интеграция в существующий my_ai_search: FastAPI, React,
-PostgreSQL/pgvector, локальная Qwen. Исходники, миграции и тесты входят в архив.
-Дампы, пользовательские данные, модели, токены и `.env` в архив не входят.
-
-## 1. Настройка
-
-Из корня проекта скопируйте `.env.example` в `.env` (`Copy-Item .env.example .env`
-для PowerShell; `cp .env.example .env` для bash). Задайте собственные
-`POSTGRES_PASSWORD` и случайный `JWT_SECRET_KEY` длиной не меньше 32 символов.
-Получить секрет: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
-Не меняйте пароль существующей PostgreSQL только через `.env`: уже созданная
-база сохраняет прежние учётные данные.
-
-`AUTH_TRUSTED_ORIGINS` должен содержать точный адрес, с которого открыт сайт,
-включая порт. Для домена используйте HTTPS и `AUTH_COOKIE_SECURE=true`.
-Для локального http оставьте false. `HF_TOKEN` опционален; достаточно прав Read.
-
-## 2. Два режима демонстрации
-
-### Полный ИИ-режим на сервере с NVIDIA
-
-```bash
-docker compose up -d --build
-docker compose logs -f app
-```
-
-Откройте http://localhost:8080. Миграции применяются автоматически. Авторизация
-и заявки работают, пока модели загружаются в фоне. `/api/v1/health` возвращает
-`models: loading/ready/failed/disabled` и текущий `stage` загрузки. HTTP 200 health
-означает готовность сайта, а `models=ready` — готовность ИИ и поиска.
-
-Наполните базу знаний по README. Импорт также использует GPU; не запускайте его
-параллельно с серверными моделями:
-
-```bash
-docker compose stop frontend app
-docker compose run --rm --no-deps app python -m src.ai.ingestion.import_knowledge --limit 3
-docker compose up -d
-```
-
-`--limit 3` — только проверка импорта; для полноценной базы уберите ограничение.
-Наличие документа в базе само по себе не гарантирует подходящей инструкции
-для выбранной неисправности. Данные исходного проекта не приложены.
-
-### Быстрый режим без CUDA и скачивания моделей
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.support.yml up -d --build
-```
-
-Этот вариант собирает отдельный лёгкий образ, не требует NVIDIA и использует
-резервную адаптивную диагностику. Подходит для показа полного процесса
-«диалог → подтверждение → заявка → специалист → решение». Он явно подписан
-в интерфейсе как резервный; это не демонстрация нейросетевого рассуждения.
-Используйте актуальный Docker Compose с поддержкой YAML-тега `!reset`.
-
-Оба варианта используют одно имя проекта и одну PostgreSQL. Не запускайте их
-одновременно как независимые стенды. Для переключения на полный режим:
-`docker compose up -d --build`. Не выполняйте `down -v`: удалятся данные.
+Запуск пилота описан в [README.md](README.md).
 
 ## 3. Учётные записи и демонстрация заказчику
 
@@ -70,8 +12,7 @@ docker compose -f docker-compose.yml -f docker-compose.support.yml up -d --build
 docker compose exec app python -m src.support_admin --email support@example.com --role it
 ```
 
-Для лёгкого режима добавляйте `-f docker-compose.yml -f docker-compose.support.yml`
-к командам Compose. После назначения сотрудник должен выйти и войти снова,
+После назначения сотрудник должен выйти и войти снова,
 чтобы интерфейс увидел роль. API дополнительно проверяет актуальную роль в БД.
 Публичная регистрация разрешает только `kassir`; роль `admin` также назначается CLI.
 
@@ -160,14 +101,14 @@ LLM имеет только два доступных приложению де�
 затрагивает только её. Создайте её один раз (обычные параметры примера ниже):
 
 ```bash
-docker compose exec db createdb -U search my_ai_search_tests
-docker compose run --rm --no-deps -e DB_NAME=my_ai_search_tests app alembic upgrade head
+docker compose exec db createdb -U search lavr_1c_erp_tests
+docker compose run --rm --no-deps -e DB_NAME=lavr_1c_erp_tests app alembic upgrade head
 docker compose run --rm --no-deps -e LOAD_SEARCH_MODELS=false -v ./backend:/backend app python -m pytest tests/test_diagnosis_unit.py tests/test_support_agent_unit.py tests/integration/test_support.py tests/integration/test_health.py -q
 ```
 
 Тесты не включены в рабочий образ, поэтому последняя команда монтирует исходники.
-Если изменили POSTGRES_DB/POSTGRES_USER, замените имена в командах соответственно.
-Для лёгкого образа используйте те же команды с дополнительным Compose-файлом.
+Если изменили LAVR_DB_NAME/POSTGRES_USER, замените имена в командах соответственно.
+
 Проверка фронтенда: `cd frontend`, `npm ci`, `npm run build` (Node.js 22).
 
 API-тесты покрывают авторизацию и Origin, изоляцию пользователей, резервный и

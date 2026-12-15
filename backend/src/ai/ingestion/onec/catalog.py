@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field
 
 ROOT = "https://its.1c.ru/db/erp25ltsdoc"
 VERSION = "2.5 LTS"
-SOURCE = "onec_erp25lts"
 BOOKMARK = re.compile(re.escape(ROOT) + r"/bookmark/([A-Za-z0-9_-]+)/([^/?#]+)")
 NUMBER = re.compile(r"^(\d+(?:\.(?:\d+|[A-ZА-Я]))*)\.\s+")
 

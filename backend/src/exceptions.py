@@ -63,6 +63,14 @@ class NoConversationFoundException(AppException):
     detail = "Нет такой беседы"
 
 
+class IllustrationNotFoundException(AppException):
+    detail = "Иллюстрация недоступна"
+
+
+class IllustrationStorageException(AppException):
+    detail = "Не удалось получить иллюстрацию"
+
+
 class NoEscalationFoundException(AppException):
     detail = "Нет такой эскалации"
 
@@ -92,6 +100,18 @@ class NoConversationFoundHTTPException(BaseHTTPException):
     status_code = 404
     code = "CONVERSATION_NOT_FOUND"
     detail = "Нет такой беседы"
+
+
+class IllustrationNotFoundHTTPException(BaseHTTPException):
+    status_code = 404
+    code = "ILLUSTRATION_NOT_FOUND"
+    detail = IllustrationNotFoundException.detail
+
+
+class IllustrationStorageHTTPException(BaseHTTPException):
+    status_code = 503
+    code = "ILLUSTRATION_UNAVAILABLE"
+    detail = IllustrationStorageException.detail
 
 
 class NoEscalationFoundHTTPException(BaseHTTPException):
@@ -128,6 +148,16 @@ class DatabaseHTTPException(BaseHTTPException):
     status_code = 500
     code = "DATABASE_ERROR"
     detail = "Внутренняя ошибка сервера"
+
+
+class RegistrationRoleDeniedException(AppException):
+    detail = "Эту роль может назначить только администратор."
+
+
+class RegistrationRoleDeniedHTTPException(BaseHTTPException):
+    detail = RegistrationRoleDeniedException.detail
+    code = "REGISTRATION_ROLE_DENIED"
+    status_code = 403
 
 
 class UserEmailAlreadyExistsHTTPException(BaseHTTPException):
