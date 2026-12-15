@@ -150,11 +150,12 @@
   .ad-brand { padding: 0 0 14px; gap: 8px; }
   .ad-brand img { width: 28px; height: 28px; }
   .ad-brand strong { font-size: 14px; } .ad-brand span { font-size: 10px; }
-  .ad-nav-caption, .ad-profile, .ad-nav-arrow, .ad-logout { display: none; }
+  .ad-nav-caption, .ad-profile, .ad-nav-arrow { display: none; }
+  .ad-logout { font-size: 11px !important; padding: 8px 0; margin: 0; white-space: nowrap; }
   .ad-sidebar nav { display: flex; gap: 4px; }
   .ad-sidebar nav button { padding: 10px 8px; flex: 1; justify-content: center; gap: 5px; font-size: 11px; min-width: 0; }
   .ad-sidebar nav svg { display: none; }
-  .ad-sidebar-bottom { position: absolute; right: 18px; top: 14px; padding: 0; margin: 0; }
+  .ad-sidebar-bottom { position: static; padding: 0; margin: 0; display: flex; align-items: center; gap: 8px; flex: none; }
   .ad-back { font-size: 11px !important; padding: 8px 0; margin: 0; }
   .ad-main { min-height: 0; } .ad-topbar { height: 48px; padding: 0 18px; font-size: 10px; }
   .ad-content { padding: 24px 16px; } .ad-heading { gap: 20px; margin-bottom: 20px; } .ad-heading p { font-size: 12px; }
@@ -519,3 +520,18 @@
 .ad-rag-suggestion p { margin: 0 0 8px; white-space: pre-wrap; font-size: 13px; }
 .ad-rag-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .ad-rag-sources a, .ad-rag-sources span { font-size: 12px; color: #0d8064; background: #fff; border: 1px solid #cfe4d8; border-radius: 6px; padding: 2px 8px; text-decoration: none; }
+
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: #ffffff !important; }
+  .ad-table-scroll { overflow: visible !important; }
+  .ad-table { min-width: 0 !important; }
+  .ad-svg-chart, .ad-svg-wrap svg { max-width: 100% !important; height: auto !important; }
+  .ad-chart-box, .ad-question-card, .ad-gap-row, .ad-message, .ad-rag-suggestion {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .ad-charts-grid { display: block !important; }
+  .ad-charts-grid > * { margin-bottom: 14px; }
+  .ad-kpi-grid { break-inside: auto; }
+  .ad-content { break-inside: auto; }
+}

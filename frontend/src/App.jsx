@@ -169,6 +169,12 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
   const historyVersions = useRef({});
   const outgoingRequests = useRef({});
   const creatingRef = useRef(false);
+  // Чаты, недавно созданные на этом устройстве: пока они не попали в серверный список,
+  // опрос синхронизации не имеет права удалять их как «удалённые на другом устройстве».
+  const protectedConvIdsRef = useRef(new Set());
+  // Отметки времени последнего сообщения по чатам — чтобы подтягивать новые сообщения,
+  // отправленные с другого устройства, не перезагружая открытый чат зря.
+  const convUpdatedAtRef = useRef({});
   const activeConversationRef = useRef(activeConversationId);
   const messageMetaRef = useRef(messageMetaStore);
   activeConversationRef.current = activeConversationId;
@@ -304,23 +310,60 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
   useEffect(() => {
     if (!user?.id) return undefined;
     let cancelled = false;
-    getConversations()
-      .then((serverList) => {
-        if (cancelled || !Array.isArray(serverList)) return;
-        setConversations((current) => {
-          const serverItems = serverList.map((item) => ({
-            id: item.id,
-            title: item.title || "Новый диалог",
-            preview: item.preview || "Задайте первый вопрос",
-            updated_at: item.updated_at || item.created_at,
-          }));
-          const serverIds = new Set(serverItems.map((item) => item.id));
-          const localOnly = current.filter((item) => !serverIds.has(item.id));
-          return [...serverItems, ...localOnly];
-        });
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
+    const sync = () => {
+      getConversations()
+        .then((serverList) => {
+          if (cancelled || !Array.isArray(serverList)) return;
+          setConversations((current) => {
+            const serverItems = serverList.map((item) => ({
+              id: item.id,
+              title: item.title || "Новый диалог",
+              preview: item.preview || "Задайте первый вопрос",
+              updated_at: item.updated_at || item.created_at,
+            }));
+            const serverIds = new Set(serverItems.map((item) => item.id));
+            // Локальный чат, которого нет на сервере = удалён на другом устройстве
+            // (кроме только что созданных здесь — они могут ещё не попадать в список).
+            const protectedIds = protectedConvIdsRef.current;
+            const localOnly = current.filter(
+              (item) => !serverIds.has(item.id) && !protectedIds.has(item.id)
+            );
+            const merged = [...serverItems, ...localOnly];
+            // Защита от нагромождения пустых диалогов: удаляем лишние ТОЛЬКО у полностью
+            // пустых чатов (без единого сообщения). Чат с перепиской не трогает никогда.
+            const isEmptyItem = (item) =>
+              item.title === "Новый диалог" &&
+              (!item.preview || item.preview === "Задайте первый вопрос");
+            const emptyItems = merged.filter(isEmptyItem);
+            if (emptyItems.length > 1) {
+              const keepId = emptyItems.some((item) => item.id === activeConversationRef.current)
+                ? activeConversationRef.current
+                : emptyItems[emptyItems.length - 1].id;
+              const extras = emptyItems.filter((item) => item.id !== keepId);
+              extras.forEach((item) => {
+                protectedConvIdsRef.current.delete(item.id);
+                deleteConversation(item.id).catch(() => {});
+              });
+              return merged.filter((item) => !extras.some((extra) => extra.id === item.id));
+            }
+            return merged;
+          });
+          // Сообщения, отправленные с другого устройства, подтягиваются в открытый чат.
+          const activeId = activeConversationRef.current;
+          const activeItem = serverList.find((item) => item.id === activeId);
+          if (activeId && activeItem && !pendingRef.current.has(activeId)) {
+            const stamp = activeItem.updated_at || activeItem.created_at;
+            if (convUpdatedAtRef.current[activeId] !== stamp) {
+              convUpdatedAtRef.current[activeId] = stamp;
+              loadConversationMessages(activeId);
+            }
+          }
+        })
+        .catch(() => {});
+    };
+    sync();
+    const timer = setInterval(sync, 10000);
+    return () => { cancelled = true; clearInterval(timer); };
   }, [user?.id]);
 
 
@@ -470,6 +513,8 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
       );
 
       activeConversationRef.current = data.id;
+      protectedConvIdsRef.current.add(data.id);
+      setTimeout(() => protectedConvIdsRef.current.delete(data.id), 60000);
       updateMessages(data.id, []);
 
       return data.id;
@@ -933,7 +978,15 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
         onDeleteConversation={handleDeleteConversation}
 
-        onNewConversation={() => { setMobilePanel(null); createConversation(); }}
+        onNewConversation={() => {
+          setMobilePanel(null);
+          // Если текущий диалог уже пустой — не создаём дубликаты.
+          const activeIsEmpty = conversations.some(
+            (item) => item.id === activeConversationId && item.title === "Новый диалог"
+          );
+          if (activeIsEmpty) return;
+          createConversation();
+        }}
 
         onOpenAbout={() => { setMobilePanel(null); setAboutOpen(true); }}
       />

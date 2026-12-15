@@ -64,6 +64,7 @@ class ChatService(BaseService):
             await self.db.messages.add(MessageAddSchema(
                 conversation_id=data.conversation_id, role=Role.user, content=data.message,
             ))
+            await self.db.conversations.rename_if_default(data.conversation_id, data.message)
             meta = {
                 **reply.model_dump(mode="json"), "question": data.message,
                 "request_id": str(data.request_id), "choice_id": data.choice_id,
@@ -89,6 +90,7 @@ class ChatService(BaseService):
                 role=Role.user,
             )
         )
+        await self.db.conversations.rename_if_default(data.conversation_id, data.message)
         try:
             result = await self.rag_service.answer(data.message, progress=progress)
         except TimeoutError as ex:
