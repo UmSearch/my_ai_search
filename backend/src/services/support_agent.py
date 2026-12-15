@@ -144,10 +144,16 @@ async def respond(
         return await respond_receipt(
             state, message, lookup, timeout, selected_fact=selected_fact
         )
+    # Служебные фразы диалога (передача специалисту, решение, отмена) — это
+    # команды пользователя, а не новые темы: фильтр по теме их не касается.
+    CONTROL_RE = re.compile(
+        r"специалист|оператор|заявк|отправить|отмен|заработало|реш|работает|помогло|ошибки не",
+        re.I,
+    )
     # Детерминированный фильтр нецелевых обращений: пока факты не собраны,
     # сообщение должно быть хотя бы отдалённо про кассу/оборудование/софт.
     if not any(state.get(field) for field in ("problem", "environment", "impact")):
-        if not TOPIC_RE.search(message):
+        if not TOPIC_RE.search(message) and not CONTROL_RE.search(message):
             return (
                 state,
                 "Не похоже, что сообщение связано с кассовым оборудованием, софтом или чеками. "
