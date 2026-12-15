@@ -45,6 +45,33 @@ class ConversationsRepository(BaseRepository):
         )
         return (await self._execute(query)).scalar_one_or_none()
 
+    async def get_last_message(self, conversation_id):
+        """Последнее сообщение диалога: (content, created_at) или None."""
+        query = (
+            select(MessageORM.content, MessageORM.created_at)
+            .where(MessageORM.conversation_id == conversation_id)
+            .order_by(MessageORM.created_at.desc(), MessageORM.id.desc())
+            .limit(1)
+        )
+        return (await self._execute(query)).first()
+
+    async def rename_if_default(self, conversation_id, text):
+        """Ставит заголовок диалога по первому сообщению, если заголовок ещё дефолтный.
+
+        Благодаря этому имя чата одинаково на всех устройствах пользователя.
+        """
+        title = " ".join((text or "").split())[:60]
+        if not title:
+            return
+        await self._execute(
+            update(self.model)
+            .where(
+                self.model.id == conversation_id,
+                self.model.title == "Новый диалог",
+            )
+            .values(title=title)
+        )
+
     async def delete_conversation_cascade(self, conversation_id):
         await self._execute(
             sa_delete(MessageORM).where(MessageORM.conversation_id == conversation_id)

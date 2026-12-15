@@ -520,3 +520,18 @@
 .ad-rag-suggestion p { margin: 0 0 8px; white-space: pre-wrap; font-size: 13px; }
 .ad-rag-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .ad-rag-sources a, .ad-rag-sources span { font-size: 12px; color: #0d8064; background: #fff; border: 1px solid #cfe4d8; border-radius: 6px; padding: 2px 8px; text-decoration: none; }
+
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: #ffffff !important; }
+  .ad-table-scroll { overflow: visible !important; }
+  .ad-table { min-width: 0 !important; }
+  .ad-svg-chart, .ad-svg-wrap svg { max-width: 100% !important; height: auto !important; }
+  .ad-chart-box, .ad-question-card, .ad-gap-row, .ad-message, .ad-rag-suggestion {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .ad-charts-grid { display: block !important; }
+  .ad-charts-grid > * { margin-bottom: 14px; }
+  .ad-kpi-grid { break-inside: auto; }
+  .ad-content { break-inside: auto; }
+}

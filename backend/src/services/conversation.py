@@ -35,13 +35,17 @@ class ConversationService(BaseService):
         rows = await self.db.conversations.get_by_owner(user.id, limit=limit)
         result = []
         for row in rows:
-            preview = await self.db.conversations.get_last_preview(row.id)
+            last = await self.db.conversations.get_last_message(row.id)
+            preview, last_at = last if last else (None, None)
+            updated_at = last_at or row.created_at
             result.append({
                 "id": str(row.id),
                 "title": row.title,
                 "created_at": row.created_at.isoformat() if row.created_at else None,
+                "updated_at": updated_at.isoformat() if updated_at else None,
                 "preview": (preview[:100] if preview else None),
             })
+        result.sort(key=lambda item: item["updated_at"] or "", reverse=True)
         return result
 
     async def delete_conversation(self, conversation_id: UUID, user=None):

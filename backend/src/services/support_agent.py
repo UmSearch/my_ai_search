@@ -78,6 +78,15 @@ def question_key(question):
     return re.sub(r"\W+", "", question.casefold())
 
 
+TOPIC_RE = re.compile(
+    r"касс|ккт|фискальн|чек\b|чека|ofd|о\.?фд|печата|принтер|принт|лент|бумаг|термо|замял|заедан|обрыв|штрих|этикетк"
+    r"|атол|fprint|pirit|пирит|вики|viki|эвотт|evott|драйвер|устройств|оборудован|сервер|терминал|эквайр"
+    r"|смен[аы]|отчёт|отчет|заявк|ошибк|не работает|не печат|не отвечает|завис|программ|софт|1с\b"
+    r"|receipt|printer|driver|error|shift|register|cash",
+    re.I,
+)
+
+
 def allowed_text(content):
     prohibited = r"(?:sudo\b|rm\s+-|format\s+[a-z]:|удалите|сбросьте|повторите\s+оплат|назовите\s+пароль|пришлите\s+(?:пароль|код))"
     return not re.search(prohibited, content, re.I)
@@ -135,6 +144,16 @@ async def respond(
         return await respond_receipt(
             state, message, lookup, timeout, selected_fact=selected_fact
         )
+    # Детерминированный фильтр нецелевых обращений: пока факты не собраны,
+    # сообщение должно быть хотя бы отдалённо про кассу/оборудование/софт.
+    if not any(state.get(field) for field in ("problem", "environment", "impact")):
+        if not TOPIC_RE.search(message):
+            return (
+                state,
+                "Не похоже, что сообщение связано с кассовым оборудованием, софтом или чеками. "
+                "Опишите неисправность: устройство, что именно не работает и какой текст ошибки — "
+                "тогда я помогу или передам специалисту.",
+            )
     if llm is None:
         return fallback(state, message, "models_unavailable")
     try:

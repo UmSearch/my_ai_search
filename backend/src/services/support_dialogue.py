@@ -106,6 +106,22 @@ class SupportDialogueService(BaseService):
             data.action is not None or normalized in {"да", "yes", "отправить"}
         )
         if create_ticket:
+            # Финальный guard: заявка создаётся только если реально собраны
+            # сведения о проблеме; на «пустые» диалоги отказ.
+            substance = any(
+                state.get(field)
+                for field in ("problem", "environment", "impact", "attempts")
+            ) or bool(
+                state.get("paper_facts")
+                or state.get("diagnostic_facts")
+                or (state.get("_atol_tree") or {}).get("facts")
+            )
+            if not substance:
+                raise HTTPException(
+                    422,
+                    "Опишите, пожалуйста, проблему по кассе, оборудованию или софту — "
+                    "заявки по сообщениям не по теме не создаются.",
+                )
             if data.action == "send_with_details":
                 previous = state.get("additional_context", "")
                 state["additional_context"] = "\n\n".join(
