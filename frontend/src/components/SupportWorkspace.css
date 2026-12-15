@@ -239,9 +239,9 @@
 .tk-answer-inline { margin: 8px 0 0; padding: 8px 10px; background: var(--green-050); border-radius: 8px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tk-seg { display: flex; gap: 6px; margin: 4px 0 4px; }
 .tk-seg-item { position: static; display: block; flex: 1; margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; text-align: center; font-size: 13px; font-weight: 600; color: #46645a; cursor: pointer; }
-.tk-seg-item input { position: absolute; opacity: 0; pointer-events: none; }
 .tk-seg-item.is-active { border-color: var(--green-700); background: var(--green-050); color: var(--green-900); }
-.tk-seg-item:has(input:focus-visible) { outline: 2px solid var(--green-700); outline-offset: 2px; }
+.tk-seg-item:focus-visible { outline: 2px solid var(--green-700); outline-offset: 2px; }
+.tk-seg-item:disabled { opacity: 0.6; cursor: default; }
 .tk-staff-form label { display: block; margin: 12px 0 0; font-size: 13px; font-weight: 600; color: #35514a; }
 .tk-staff-form textarea { width: 100%; min-height: 76px; margin: 6px 0 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
 .tk-form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }

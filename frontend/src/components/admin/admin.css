@@ -150,7 +150,8 @@
   .ad-brand { padding: 0 0 14px; gap: 8px; }
   .ad-brand img { width: 28px; height: 28px; }
   .ad-brand strong { font-size: 14px; } .ad-brand span { font-size: 10px; }
-  .ad-nav-caption, .ad-profile, .ad-nav-arrow, .ad-logout { display: none; }
+  .ad-nav-caption, .ad-profile, .ad-nav-arrow { display: none; }
+  .ad-logout { font-size: 11px !important; padding: 8px 0; margin: 0; white-space: nowrap; }
   .ad-sidebar nav { display: flex; gap: 4px; }
   .ad-sidebar nav button { padding: 10px 8px; flex: 1; justify-content: center; gap: 5px; font-size: 11px; min-width: 0; }
   .ad-sidebar nav svg { display: none; }

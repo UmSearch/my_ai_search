@@ -456,12 +456,11 @@ export default function SupportWorkspace({
         {detail.resolution && <article className="tk-card tk-card--done"><h4>Решение</h4><p className="tk-resolution-text">{detail.resolution}</p></article>}
         {staff && <form className="tk-card tk-staff-form" onSubmit={event => { event.preventDefault(); run(async () => { await request(`/support/tickets/${detail.id}`, { method: "PATCH", body: JSON.stringify({ ...edit, version: detail.version, assign_to_me: true }) }); await openTicket(detail.id); await loadTickets(); }); }}>
           <h4>Ваш ответ пользователю</h4>
-          <div className="tk-seg" role="radiogroup" aria-label="Статус заявки">
+          <div className="tk-seg" role="group" aria-label="Статус заявки">
             {Object.entries(STATUS_META).map(([value, meta]) => (
-              <label className={`tk-seg-item${edit.status === value ? " is-active" : ""}`} key={value}>
-                <input type="radio" name="tk-status" value={value} checked={edit.status === value} disabled={busy} onChange={event => setEdit({ ...edit, status: event.target.value })} />
+              <button type="button" className={`tk-seg-item${edit.status === value ? " is-active" : ""}`} key={value} aria-pressed={edit.status === value} disabled={busy} onClick={() => setEdit({ ...edit, status: value })}>
                 {meta.label}
-              </label>
+              </button>
             ))}
           </div>
           <label htmlFor="support-resolution">Решение{edit.status === "resolved" ? " (обязательно)" : " — что помогло решить проблему"}</label>

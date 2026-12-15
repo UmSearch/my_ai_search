@@ -316,7 +316,22 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
           }));
           const serverIds = new Set(serverItems.map((item) => item.id));
           const localOnly = current.filter((item) => !serverIds.has(item.id));
-          return [...serverItems, ...localOnly];
+          const merged = [...serverItems, ...localOnly];
+          // Защита от нагромождения пустых диалогов: оставляем не больше одного.
+          const emptyItems = merged.filter(
+            (item) => item.title === "Новый диалог"
+          );
+          if (emptyItems.length > 1) {
+            const keepId = emptyItems.some((item) => item.id === activeConversationRef.current)
+              ? activeConversationRef.current
+              : emptyItems[emptyItems.length - 1].id;
+            const extras = emptyItems.filter((item) => item.id !== keepId);
+            extras.forEach((item) => {
+              deleteConversation(item.id).catch(() => {});
+            });
+            return merged.filter((item) => !extras.some((extra) => extra.id === item.id));
+          }
+          return merged;
         });
       })
       .catch(() => {});
@@ -866,7 +881,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
     return (
     <div className="app-shell">
-      {!isMobile && !isKassir && user?.role !== "it" && <button className="support-launch" onClick={() => { if (!user) return onLogin(); setSupportInitialView("diagnosis"); setSupportOpen(true); }}>Техподдержка</button>}
+      {!isMobile && !isKassir && <button className="support-launch" onClick={() => { if (!user) return onLogin(); setSupportInitialView("diagnosis"); setSupportOpen(true); }}>Техподдержка</button>}
       {supportOpen && user && !isKassir && <SupportWorkspace user={user} initialView={supportInitialView} onClose={() => setSupportOpen(false)} />}
 
       <Sidebar
@@ -933,7 +948,15 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
 
         onDeleteConversation={handleDeleteConversation}
 
-        onNewConversation={() => { setMobilePanel(null); createConversation(); }}
+        onNewConversation={() => {
+          setMobilePanel(null);
+          // Если текущий диалог уже пустой — не создаём дубликаты.
+          const activeIsEmpty = conversations.some(
+            (item) => item.id === activeConversationId && item.title === "Новый диалог"
+          );
+          if (activeIsEmpty) return;
+          createConversation();
+        }}
 
         onOpenAbout={() => { setMobilePanel(null); setAboutOpen(true); }}
       />
@@ -959,7 +982,7 @@ export default function App({ user, onLogin, onLogout, onAdmin, logoutBusy, logo
           <header className="mobile-toolbar">
             <button type="button" aria-label="Открыть историю диалогов" aria-controls="history-panel" aria-expanded={mobilePanel === "history"} onClick={() => setMobilePanel("history")}>☰</button>
             <strong>Умный поиск</strong>
-            {!isKassir && user?.role !== "it" && <button type="button" className="mobile-details-button" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>}
+            {!isKassir && <button type="button" className="mobile-details-button" onClick={() => user ? setSupportOpen(true) : onLogin()}>Техподдержка</button>}
             {isStaff && <button type="button" className="mobile-details-button" aria-controls="details-panel" aria-expanded={mobilePanel === "details"} onClick={() => setMobilePanel("details")}>{user?.role === "it" ? "Документы" : "Источники"}</button>}
           </header>
 
