@@ -9,7 +9,7 @@ from src.ai.llm.base import LLMProvider
 from src.ai.evidence import collect_evidence, compatible_title, serialize_evidence
 from src.ai.illustrations import evidence_text, illustrate_answer
 from src.ai.onec_assets import SOURCE as ONEC_SOURCE
-from src.ai.onec_navigation import heading_for, introduction
+from src.ai.onec_navigation import heading_for, introduction, menu_excerpt, menu_target
 from src.ai.reranking.base import RerankerProvider
 from src.core.logging import log_execution_time
 from src.schemas.rag import (
@@ -92,9 +92,10 @@ class RAGService(BaseService):
             return RAGResultSchema(status=RAGStatus.NOT_FOUND, answer=None,
                                    sources=[], confidence=None, used_chunks=[])
 
-        heading = heading_for(question)
+        target = menu_target(question)
+        heading = heading_for(question) or target
         if heading:
-            direct = await self._manual_introduction(heading)
+            direct = await self._manual_introduction(heading, target)
             if direct:
                 return direct
 
@@ -294,18 +295,20 @@ class RAGService(BaseService):
             used_chunks=used_chunks,
         )
 
-    async def _manual_introduction(self, heading):
+    async def _manual_introduction(self, heading, target=None):
         repository = getattr(self.db, "documents", None)
         if not hasattr(repository, "manual_section"):
             return None
         doc = await repository.manual_section(heading)
         if not doc:
             return None
-        excerpt = introduction(doc.content)
+        excerpt = menu_excerpt(doc.content, target) if target else introduction(doc.content)
         if not excerpt:
             return None
         chunks = await self.db.document_chunks.get_by_document_id(doc.id)
-        matching = [c for c in chunks if c.content.strip()[:50] in excerpt]
+        matching = [
+            c for c in chunks if c.content.strip()[:50] in excerpt or excerpt[:50] in c.content
+        ]
         if not matching:
             return None
         answer, illustrations = illustrate_answer(excerpt, [doc])

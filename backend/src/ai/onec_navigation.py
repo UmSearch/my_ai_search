@@ -57,3 +57,25 @@ def introduction(content: str) -> str:
         if sum(map(len, selected)) > 1800:
             return selected[0] if 100 <= len(selected[0]) <= 1200 and not selected[0].endswith(":") else ""
     return "\n\n".join(selected).strip()
+
+
+def menu_target(question: str) -> str | None:
+    text = normalized_heading(question).strip(" ?!.")
+    match = re.fullmatch(
+        r"(?:где (?:можно )?(?:регистрируется|находится|найти|открыть|создать|"
+        r"регистрировать|оформить)|как (?:открыть|найти)|в каком разделе (?:находится|открыть)) "
+        r"(?:в 1[сc](?::?erp)? )?(?:(?:документ|отчет|справочник|журнал|список) )?(.{4,100})",
+        text,
+    )
+    return match[1] if match else None
+
+
+def menu_excerpt(content: str, target: str) -> str:
+    """Use an actual path in the manual, never infer menu items from a title."""
+    for paragraph in re.split(r"\n\s*\n", evidence_text(content)):
+        text = normalized_heading(paragraph)
+        if (len(paragraph) <= 1100 and re.search(r"\s[–—-]\s| → ", text)
+                and re.search(r"(?<!\w)" + re.escape(target) + r"(?!\w)", text)
+                and re.search(r"\b(?:списке|разделе|отчет|документ|меню|ссылке|справочник)\b", text)):
+            return paragraph.strip()
+    return ""
