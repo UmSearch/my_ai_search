@@ -32,6 +32,7 @@ class AnswerIllustration(BaseModel):
 class RAGResultSchema(BaseModel):
     status: RAGStatus
     answer: str | None
+    escalation_reason: str | None = None
     sources: list[SourceSchema] = Field(default_factory=list)
     confidence: float | None = None
     used_chunks: list[RAGChunkSourceSchema] = Field(default_factory=list)

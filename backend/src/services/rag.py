@@ -6,9 +6,18 @@ import re
 from time import perf_counter
 
 from src.ai.llm.base import LLMProvider
-from src.ai.evidence import collect_evidence, compatible_title, serialize_evidence
+from src.ai.answer_policy import needs_access_review, single_lookup
+from src.ai.evidence import (
+    collect_evidence, compatible_title, include_referenced_footnotes, prioritize_passages, serialize_evidence,
+)
 from src.ai.illustrations import evidence_text, illustrate_answer
 from src.ai.onec_assets import SOURCE as ONEC_SOURCE
+from src.ai.onec_process import ProcessScope, identify_process
+from src.ai.onec_scope import IncompleteProcedure, keep_exception_conditions, operation_scope, prioritize_interface
+from src.ai.rag_trace import begin_stage, record, search_timer
+from src.ai.retrieval_policy import (
+    SearchHits, consistent_winner, corroborated, merge_hits, preserve_labels, protect_labels,
+)
 from src.ai.reranking.base import RerankerProvider
 from src.core.logging import log_execution_time
 from src.schemas.rag import (
@@ -23,6 +32,11 @@ from src.utils.db import DBManager
 
 
 logger = logging.getLogger(__name__)
+
+# Нижняя граница только для согласованных результатов двух формулировок.
+CORROBORATED_MIN_SCORE = 0.005
+FIRST_PASS_LIMIT = 48
+PROCESS_CANDIDATES = 6
 
 
 class RAGService(BaseService):
@@ -63,6 +77,7 @@ class RAGService(BaseService):
         started = perf_counter()
         question = question.strip()
 
+        begin_stage("rewrite")
         search_query = await run_model(
             self.llm.rewrite_query,
             question,
@@ -72,6 +87,7 @@ class RAGService(BaseService):
         route = search_query.upper()
         if route not in {"OFF_TOPIC", "NOT_FOUND"}:
             route = "ORIGINAL" if search_query == question else "REWRITTEN"
+        record(route=route, search_query=search_query, threshold=threshold)
         logger.info("RAG rewrite | route=%s | duration=%.2fs", route, perf_counter() - started)
 
         if route == "OFF_TOPIC":
@@ -87,14 +103,43 @@ class RAGService(BaseService):
                 used_chunks=[],
             )
 
+        if needs_access_review(question):
+            record(action_verdict="ACCESS_REVIEW")
+            return RAGResultSchema(
+                status=RAGStatus.NOT_FOUND, answer=None,
+                escalation_reason="Требуется проверить права пользователя на операцию в 1С.",
+            )
+
         if route == "NOT_FOUND":
             return RAGResultSchema(status=RAGStatus.NOT_FOUND, answer=None,
                                    sources=[], confidence=None, used_chunks=[])
 
-        queries = (question, search_query) if route == "REWRITTEN" else (question,)
         started = perf_counter()
-
-        documents = await self._retrieve(queries, candidate_k, lexical_k)
+        begin_stage("retrieval")
+        scope = identify_process(question)
+        original = await self._retrieve(question, candidate_k, lexical_k, scope)
+        if scope:
+            record(process_scope=scope.name, process_hits=len(original.scoped))
+        hits = [original]
+        queries = (question,)
+        record(original=original)
+        if route == "REWRITTEN":
+            search_query = preserve_labels(question, search_query, original)
+            record(search_query=search_query)
+            if search_query != question:
+                queries = (question, search_query)
+                hits.append(await self._retrieve(search_query, candidate_k, lexical_k))
+                record(rewrite=hits[-1])
+            else:
+                record(route="ORIGINAL")
+        retrieved = merge_hits(hits)
+        record(pool=retrieved)
+        if len(queries) == 2:
+            search_query, retrieved = protect_labels(question, search_query, retrieved)
+            queries = (question, search_query)
+            record(rerank_query=search_query)
+        documents = retrieved[:FIRST_PASS_LIMIT]
+        record(candidates=documents, retrieved=len(retrieved))
 
         logger.info(
             "RAG retrieval | candidates=%s | same_query=%s | duration=%.2fs",
@@ -106,14 +151,19 @@ class RAGService(BaseService):
         if not documents:
             return await self._unanswered(question)
 
-        texts = [
-            f"Документ: {chunk.document_title}\n{chunk.content}"
-            for chunk in documents
-        ]
-
         started = perf_counter()
 
-        scores = await self._rerank(queries, texts)
+        begin_stage("rerank")
+        scores, by_query = await self._rank_chunks(queries, documents)
+        if len(retrieved) > len(documents) and max(scores) < threshold:
+            # Слабая выдача: оцениваем только оставшиеся пары, без повторного расчёта.
+            extra, extra_by_query = await self._rank_chunks(queries, retrieved[len(documents):])
+            documents = retrieved
+            scores.extend(extra)
+            for existing, more in zip(by_query, extra_by_query, strict=True):
+                existing.extend(more)
+            record(candidates=documents)
+        record(chunk_scores=by_query)
 
         chunks_with_scores = sorted(
             ((chunk, score) for chunk, score in zip(documents, scores, strict=True)
@@ -121,11 +171,23 @@ class RAGService(BaseService):
             key=lambda item: item[1],
             reverse=True,
         )
+        record(ranked=chunks_with_scores)
+
+        if scope and original.scoped:
+            # Уточнение модели не может перенести явную операцию в другой раздел.
+            matches = [(c, score) for c, score in chunks_with_scores if scope.matches(c.document_title)]
+            record(process_matches=len(matches), process_restricted=scope.restrict)
+            if scope.restrict:
+                chunks_with_scores = matches
+                record(process_ranked=matches)
+            logger.info("RAG process | scope=%s | matches=%d | restricted=%s",
+                        scope.name, len(matches), scope.restrict)
 
         if not chunks_with_scores:
             return await self._unanswered(question)
 
         confidence = chunks_with_scores[0][1]
+        record(confidence=confidence)
 
         logger.info(
             "RAG rerank | passes=%s | confidence=%.4f | duration=%.2fs",
@@ -135,14 +197,28 @@ class RAGService(BaseService):
         )
 
         if confidence < threshold:
-            return await self._unanswered(question, confidence=confidence)
+            winner = chunks_with_scores[0][0]
+            if confidence < CORROBORATED_MIN_SCORE or not (
+                corroborated(winner, documents, original.vector, by_query)
+                or consistent_winner(winner, documents, by_query, question)
+            ):
+                return await self._unanswered(question, confidence=confidence)
+            record(corroborated=True)
+            logger.info("RAG rerank | corroborated by original and rewritten query")
 
         relative_threshold = confidence * 0.20
+        # Удачная оценка перефразировки не должна вытеснить исходный смысл.
+        protected = set()
+        if len(queries) == 2:
+            protected = {c.chunk_id for c in original.vector[:3]}
+            best_original = max(range(len(documents)), key=by_query[0].__getitem__)
+            if by_query[0][best_original] >= threshold:
+                protected.add(documents[best_original].chunk_id)
 
         strong_chunks = [
             (chunk, score)
             for chunk, score in chunks_with_scores
-            if score >= relative_threshold
+            if score >= relative_threshold or (score >= threshold and chunk.chunk_id in protected)
         ]
 
         best_chunks = self._select_chunks(strong_chunks, top_k)
@@ -151,6 +227,7 @@ class RAGService(BaseService):
             best_chunks = [chunks_with_scores[0]]
 
         best_chunks = self._extend_context_chunks(best_chunks, strong_chunks)
+        record(strong=strong_chunks, selected=best_chunks)
 
         used_chunks = []
         sources = []
@@ -180,6 +257,7 @@ class RAGService(BaseService):
             )
 
         started = perf_counter()
+        begin_stage("context")
         context_documents = {}
         for best_chunk, _ in best_chunks:
             neighbors = await self.db.document_chunks.get_neigbors(
@@ -214,6 +292,7 @@ class RAGService(BaseService):
             bounded_sources[document_id] = document
             size += len(text)
         context = "\n\n---\n\n".join(bounded_chunks)
+        record(neighbors=context_documents, context=bounded_chunks, context_chars=len(context))
 
         logger.info(
             "RAG context | chunks=%s | chars=%s | duration=%.2fs",
@@ -224,17 +303,48 @@ class RAGService(BaseService):
 
         started = perf_counter()
 
-        passages = collect_evidence(context, question)
+        begin_stage("evidence")
+        paragraph_titles = {d.title for d in bounded_sources.values()
+                            if getattr(d, "source_type", None) == ONEC_SOURCE}
+        try:
+            operation = operation_scope(question, bounded_sources.values())
+        except IncompleteProcedure as exc:
+            record(action_verdict="INCOMPLETE_PROCEDURE")
+            logger.info("Incomplete procedure | operation=%s", exc)
+            return RAGResultSchema(
+                status=RAGStatus.NOT_FOUND, answer=None, confidence=confidence,
+                escalation_reason="Не удалось подтвердить все обязательные шаги в руководстве.",
+            )
+        if operation:
+            passages = [operation]
+            record(operation_title=operation.title)
+        else:
+            passages = collect_evidence(context, question, paragraph_titles=paragraph_titles)
+            passages = keep_exception_conditions(passages, bounded_sources.values())
+        record(passage_count=len(passages), passage_pool=passages)
+        all_passages = passages
+        if paragraph_titles:
+            anchors = [(c.document_title, evidence_text(c.content)) for c, _ in best_chunks]
+            passages = prioritize_passages(passages, anchors)
+        record(passages=passages)
         if not passages:
             return await self._unanswered(question, confidence=confidence)
-        passage_scores = await self._rerank(queries, [p.ranking_text for p in passages])
+        passage_scores, by_query = await self._rerank(queries, [p.ranking_text for p in passages])
+        record(evidence_scores=by_query)
         ranked_passages = sorted(zip(passages, passage_scores, strict=True),
                                  key=lambda item: item[1], reverse=True)
-        context = serialize_evidence([p for p, _ in ranked_passages[:8]])
+        if paragraph_titles:
+            ranked_passages = prioritize_interface(ranked_passages, question, search_query)
+        shortlist = [p for p, _ in ranked_passages[:8]]
+        if paragraph_titles:
+            shortlist = include_referenced_footnotes(shortlist, all_passages)
+        context = serialize_evidence(shortlist)
+        record(evidence=ranked_passages)
 
         logger.info("RAG evidence | passages=%s | duration=%.2fs", len(passages), perf_counter() - started)
         started = perf_counter()
 
+        begin_stage("generation")
         answer_llm = await run_model(
             self.llm.generate,
             question,
@@ -256,9 +366,11 @@ class RAGService(BaseService):
             selected_chunks = {chunk.chunk_id for chunk, _ in best_chunks if chunk.document_id in selected_documents}
             used_chunks = [chunk for chunk in used_chunks if chunk.chunk_id in selected_chunks]
 
+        begin_stage("illustrations")
         answer, illustrations = illustrate_answer(
             answer_llm.answer or "",
             [bounded_sources[s.document_id] for s in sources if s.document_id in bounded_sources],
+            picture_limit=1 if single_lookup(question) else None,
         )
         if not answer.strip():
             return await self._unanswered(question, confidence=confidence)
@@ -273,24 +385,38 @@ class RAGService(BaseService):
             used_chunks=used_chunks,
         )
 
-    async def _retrieve(self, queries: tuple[str, ...], candidate_k: int, lexical_k: int):
-        # У обоих вариантов запроса общая сессия БД.
-        headings, semantic, lexical = [], [], []
-        for query in queries:
-            semantic.extend(await self.vector_search.search(query, candidate_k))
-            lexical.extend(await self.db.document_chunks.search_lexical(query, lexical_k))
-            pattern = self._definition_pattern(query)
-            if pattern:
-                headings.extend(await self.db.document_chunks.search_headings(pattern, top_k=10))
-        unique = {chunk.chunk_id: chunk for chunk in headings + semantic + lexical}
-        return list(unique.values())
+    async def _retrieve(
+        self, query: str, candidate_k: int, lexical_k: int, scope: ProcessScope | None = None,
+    ) -> SearchHits:
+        # Поиски используют одну сессию БД.
+        scoped = []
+        if scope:
+            vector, scoped = await self.vector_search.search_with_scope(
+                query, candidate_k, source_type=ONEC_SOURCE, title_terms=scope.titles,
+                scope_limit=PROCESS_CANDIDATES,
+            )
+        else:
+            vector = await self.vector_search.search(query, candidate_k)
+        with search_timer("lexical_sql"):
+            lexical = await self.db.document_chunks.search_lexical(query, lexical_k)
+        pattern = self._definition_pattern(query)
+        headings = []
+        if pattern:
+            with search_timer("headings_sql"):
+                headings = await self.db.document_chunks.search_headings(pattern, top_k=10)
+        return SearchHits(vector, lexical, headings, scoped)
 
-    async def _rerank(self, queries: tuple[str, ...], texts: list[str]) -> list[float]:
+    async def _rank_chunks(self, queries, chunks):
+        texts = [f"Документ: {c.document_title}\n{c.content}" for c in chunks]
+        return await self._rerank(queries, texts)
+
+    async def _rerank(self, queries: tuple[str, ...], texts: list[str]) -> tuple[list[float], list[list[float]]]:
         # Одинаковое правило для фрагментов индекса и абзацев перед генерацией.
         scores = [await run_model(self.reranker.rerank, query, texts) for query in queries]
-        return [max(pair) for pair in zip(*scores, strict=True)]
+        return [max(pair) for pair in zip(*scores, strict=True)], scores
 
     async def _unanswered(self, question, confidence=None):
+        begin_stage("fallback")
         classify = getattr(self.llm, 'classify_unanswered', None)
         off_topic = callable(classify) and await run_model(classify, question) == 'OFF_TOPIC'
         return RAGResultSchema(

@@ -111,7 +111,7 @@ export default function AdminDashboard({ onNavigate }) {
   }, [days, rev]);
 
   const ov = data?.overview || {};
-  const maxEq = Math.max(1, ...(data?.equipment_breakdown || []).map((e) => e.count));
+
   const totalTickets = Math.max(1, ov.total_tickets || 1);
 
   return (
@@ -120,7 +120,7 @@ export default function AdminDashboard({ onNavigate }) {
         <div>
           <span className="ad-eyebrow">АНАЛИТИКА И КОНТРОЛЬ КАЧЕСТВА</span>
           <h1>Дашборд системы</h1>
-          <p>Сводка по работе RAG-поиска, пикам нагрузки касс, пробелам в базе знаний и скорости IT-поддержки.</p>
+          <p>Сводка по работе RAG-поиска, пикам нагрузки, пробелам в базе знаний и скорости IT-поддержки.</p>
         </div>
         <div className="ad-heading-actions ad-no-print">
           <div className="ad-period-switch" role="group" aria-label="Период">
@@ -200,22 +200,7 @@ export default function AdminDashboard({ onNavigate }) {
           </div>
 
           {/* Ряд 2: Оборудование + Статусы заявок + Специалисты */}
-          <div className="ad-charts-grid ad-charts-grid--three">
-            <article className="ad-card ad-chart-box">
-              <div className="ad-chart-head">
-                <h3>Распределение по кассам</h3>
-                <span>Какие модели вызывают больше вопросов</span>
-              </div>
-              <div className="ad-hbar-list">
-                {(data.equipment_breakdown || []).map((eq) => (
-                  <div key={eq.name} className="ad-hbar-row">
-                    <div className="ad-hbar-meta"><span>{eq.name}</span><strong>{eq.count}</strong></div>
-                    <div className="ad-hbar-track"><div className="ad-hbar-fill" style={{ width: `${Math.round((eq.count / maxEq) * 100)}%` }} /></div>
-                  </div>
-                ))}
-              </div>
-            </article>
-
+          <div className="ad-charts-grid">
             <article className="ad-card ad-chart-box">
               <div className="ad-chart-head">
                 <h3>Воронка заявок в поддержку</h3>

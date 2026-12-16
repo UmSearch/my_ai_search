@@ -39,7 +39,7 @@ def main() -> None:
     if args.action == "index":
         from src.ai.ingestion.onec.index import index
 
-        asyncio.run(index(archive, pages, args.force))
+        asyncio.run(index(archive, pages, args.force, full=args.all))
         return
 
     if args.action == "reparse":

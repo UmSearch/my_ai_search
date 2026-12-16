@@ -181,7 +181,7 @@ async def test_chat_escalated_when_notification_fails(
 
 
 async def test_rag_owner_protected_before_and_after_first_message(client):
-    from tests.integration.test_support import account
+    from tests.integration.accounts import account
     await account(client)
     app.dependency_overrides[get_rag_service] = lambda: AnsweredFakeRAGService()
     cid = await create_conversation(client)

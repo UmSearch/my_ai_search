@@ -1,18 +1,13 @@
 import re
 from uuid import UUID
 
-from sqlalchemy import (
-    case,
-    delete,
-    func,
-    literal,
-    or_,
-    select,
-    update,
-)
+from sqlalchemy import delete, or_, select, update
+
+from sqlalchemy.orm import load_only
 
 from src.models.documents import DocumentORM
 from src.repositories.base import BaseRepository
+from src.repositories.lexical_search import lexical_hits
 from src.repositories.mappers.mappers import DocumentChunkMapper
 from src.models.document_chunk import DocumentChunkORM
 from src.models.message_sources import MessageSourceORM
@@ -78,10 +73,27 @@ class DocumentChunkRepository(BaseRepository):
         "setretail10",
     }
 
+    def _hit_columns(self):
+        return load_only(self.model.id, self.model.document_id, self.model.chunk_index, self.model.content)
+
+    async def active_texts(self):
+        """Для сверки индекса достаточно текста и метаданных, без векторов."""
+        query = (
+            select(DocumentORM.source_url, DocumentORM.title, DocumentORM.checksum, DocumentORM.is_archived,
+                   self.model.chunk_index, self.model.content)
+            .join_from(self.model, DocumentORM, self.model.document_id == DocumentORM.id)
+            .where(self.model.is_active.is_(True))
+            .order_by(DocumentORM.source_url, self.model.chunk_index)
+        )
+        return await self._execute(query)
+
     async def search_similar(
         self,
         query_embedding: list[float],
         top_k: int,
+        *,
+        source_type: str | None = None,
+        title_terms: tuple[str, ...] = (),
     ) -> list[VectorSearchResultSchema]:
 
         distance = (
@@ -103,9 +115,16 @@ class DocumentChunkRepository(BaseRepository):
                 == DocumentORM.id,
             )
             .where(self.model.is_active.is_(True))
+            .options(self._hit_columns())
             .order_by(distance)
             .limit(top_k)
         )
+        if source_type is not None:
+            query = query.where(DocumentORM.source_type == source_type, DocumentORM.is_archived.is_(False))
+        if title_terms:
+            query = query.where(or_(*(
+                DocumentORM.search_text.contains(term, autoescape=True) for term in title_terms
+            )))
 
         result_query = (
             await self.session.execute(query)
@@ -182,182 +201,27 @@ class DocumentChunkRepository(BaseRepository):
         if not terms:
             return []
 
-        title_text = func.lower(
-            func.coalesce(
-                DocumentORM.title,
-                "",
-            )
-        )
-
-        content_text = func.lower(
-            func.coalesce(
-                self.model.content,
-                "",
-            )
-        )
-
-        conditions = []
-
-        score_expression = literal(0.0)
-
-        # ------------------------------------------------------------
-        # Каждый найденный термин даёт баллы.
-        #
-        # Совпадение в title весит больше.
-        # ------------------------------------------------------------
-
-        for term in terms:
-
-            title_match = title_text.contains(
-                term
-            )
-
-            content_match = content_text.contains(
-                term
-            )
-
-            if re.fullmatch(r"[а-яё]{3,}", term):
-                term_query = func.plainto_tsquery("russian", term)
-                title_match = or_(
-                    title_match,
-                    func.to_tsvector("russian", title_text).op("@@")(term_query),
-                )
-                content_match = or_(
-                    content_match,
-                    func.to_tsvector("russian", content_text).op("@@")(term_query),
-                )
-
-            conditions.extend([
-                title_match,
-                content_match,
-            ])
-
-            score_expression = (
-                score_expression
-                + case(
-                    (title_match, 2.0),
-                    else_=0.0,
-                )
-                + case(
-                    (content_match, 1.0),
-                    else_=0.0,
-                )
-            )
-
-        # ------------------------------------------------------------
-        # Дополнительный boost за точную фразу.
-        #
-        # Для:
-        #
-        # "Для чего используются товарные полки?"
-        #
-        # после очистки получим:
-        #
-        # "товарные полки"
-        # ------------------------------------------------------------
-
-        phrase = " ".join(terms)
-
-        phrase_bonus = 0.0
-
-        if len(terms) >= 2:
-
-            title_phrase_match = (
-                title_text.contains(phrase)
-            )
-
-            content_phrase_match = (
-                content_text.contains(phrase)
-            )
-
-            conditions.extend([
-                title_phrase_match,
-                content_phrase_match,
-            ])
-
-            score_expression = (
-                score_expression
-                + case(
-                    (title_phrase_match, 6.0),
-                    else_=0.0,
-                )
-                + case(
-                    (content_phrase_match, 4.0),
-                    else_=0.0,
-                )
-            )
-
-            phrase_bonus = 10.0
-
-        for negative_phrase in list(dict.fromkeys(re.findall(
-            r"\bне\s+[а-яёa-z][а-яёa-z-]{2,}\b", query_text.lower(),
-        )))[:5]:
-            negative_match = content_text.contains(negative_phrase)
-            conditions.append(negative_match)
-            score_expression += case((negative_match, 4.0), else_=0.0)
-            phrase_bonus += 4.0
-
-        lexical_score = (
-            score_expression.label(
-                "lexical_score"
-            )
-        )
-
+        hits, max_score = lexical_hits(terms, query_text, top_k)
         query = (
-            select(
-                self.model,
-                lexical_score,
-                DocumentORM.title,
-                DocumentORM.source_url,
-            )
-            .join(
-                DocumentORM,
-                self.model.document_id
-                == DocumentORM.id,
-            )
-            .where(self.model.is_active.is_(True))
-            .where(
-                or_(*conditions)
-            )
-            .order_by(
-                lexical_score.desc(),
-                self.model.chunk_index,
-            )
-            .limit(top_k)
+            select(self.model, hits.c.lexical_score, DocumentORM.title, DocumentORM.source_url)
+            .join_from(self.model, hits, hits.c.id == self.model.id)
+            .join_from(self.model, DocumentORM, self.model.document_id == DocumentORM.id)
+            .options(self._hit_columns())
+            .order_by(hits.c.lexical_score.desc(), self.model.chunk_index, self.model.id)
         )
-
-        result_query = (
-            await self.session.execute(query)
-        ).all()
-
-        max_score = (
-            len(terms) * 3.0
-            + phrase_bonus
-        )
-
-        result_list = [
+        rows = (await self.session.execute(query)).all()
+        return [
             VectorSearchResultSchema(
                 chunk_id=chunk.id,
                 document_id=chunk.document_id,
                 chunk_index=chunk.chunk_index,
                 content=chunk.content,
-                similarity=min(
-                    1.0,
-                    float(score) / max_score,
-                ),
-                document_title=document_title,
-                document_url=document_url,
+                similarity=min(1.0, float(score) / max_score),
+                document_title=title,
+                document_url=url,
             )
-            for (
-                chunk,
-                score,
-                document_title,
-                document_url,
-            )
-            in result_query
+            for chunk, score, title, url in rows
         ]
-
-        return result_list
 
     async def get_neigbors(
         self,
@@ -438,6 +302,7 @@ class DocumentChunkRepository(BaseRepository):
             select(self.model, DocumentORM.title, DocumentORM.source_url)
             .join(DocumentORM, self.model.document_id == DocumentORM.id)
             .where(self.model.is_active.is_(True), self.model.content.op("~")(pattern))
+            .options(self._hit_columns())
             .order_by(self.model.document_id, self.model.chunk_index)
             .limit(top_k)
         )

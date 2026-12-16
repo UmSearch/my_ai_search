@@ -6,8 +6,8 @@ from src.api.dependencies import get_admin_service, DBDep
 from src.ai.ingestion.dreamkas import DreamkasKnowledgeSource
 from src.services.admin import AdminService
 from src.services.document_indexer import DocumentIndexerService
-from tests.integration.test_support import account
-from tests.conftest import test_session_maker
+from tests.integration.accounts import account
+from tests.conftest import test_session_maker as session_maker
 from tests.test_knowledge_import_unit import ARTICLE, HTML
 
 
@@ -42,12 +42,12 @@ async def test_import_refresh_and_duplicate(client):
         refreshed = await client.post(f"/api/v1/admin/documents/{document_id}/refresh")
         assert refreshed.status_code == 200, refreshed.text
         assert "Новый первый шаг" in refreshed.json()["content"]
-        async with test_session_maker() as db:
+        async with session_maker() as db:
             chunks = (await db.execute(text("SELECT content FROM document_chunks WHERE document_id=:id AND is_active"), {"id": document_id})).scalars().all()
         assert len(chunks) == 1 and "Новый первый шаг" in chunks[0]
     finally:
         if document_id:
-            async with test_session_maker() as db:
+            async with session_maker() as db:
                 await db.execute(text("DELETE FROM document_chunks WHERE document_id=:id"), {"id": document_id})
                 await db.execute(text("DELETE FROM documents WHERE id=:id"), {"id": document_id})
                 await db.commit()

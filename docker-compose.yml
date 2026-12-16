@@ -41,7 +41,6 @@ services:
       DB_NAME: *database
       BIND_ADDRESS: ${BIND_ADDRESS:-127.0.0.1}
       DEMO_ROLE_REGISTRATION: ${DEMO_ROLE_REGISTRATION:-false}
-      ENABLE_DIAGNOSTICS: 'false'
       # Не отправляем заявки пилота в старую группу поддержки.
       VK_TOKEN: ""
       VK_PEER_ID: "0"

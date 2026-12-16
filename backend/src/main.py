@@ -1,5 +1,5 @@
 import logging
-import threading
+import asyncio
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -28,20 +28,45 @@ async def lifespan(app: FastAPI):
         get_embedding_provider, get_llm_provider, get_reranker_provider,
     )
     app.state.models = {"status": "loading" if settings.LOAD_SEARCH_MODELS else "disabled"}
-    def prepare():
+    async def prepare():
+        from src.database import async_session_maker
+        from src.services.rag import RAGService
+        from src.services.search_warmup import warm_up
+        from src.services.vector_search import VectorSearchService
+        from src.utils.db import DBManager
+
+        models = app.state.models
         try:
             for load in (get_llm_provider, get_reranker_provider, get_embedding_provider):
-                app.state.models["stage"] = load.__name__.removeprefix("get_")
-                load()
-            app.state.models.update(status="ready", llm=get_llm_provider(), embedding=get_embedding_provider(), reranker=get_reranker_provider())
-            app.state.models.pop("stage", None)
-            logger.info("Search models ready")
+                models["stage"] = load.__name__.removeprefix("get_")
+                await asyncio.to_thread(load)
+            models["stage"] = "warmup"
+            llm, embedding, reranker = get_llm_provider(), get_embedding_provider(), get_reranker_provider()
+            async with DBManager(async_session_maker) as db:
+                rag = RAGService(db, VectorSearchService(db, embedding), llm, reranker)
+                for attempt in range(2):
+                    try:
+                        timings = await warm_up(rag)
+                        break
+                    except TimeoutError:
+                        if attempt:
+                            raise
+                        logger.warning("Search warmup timed out, retrying once")
+            models.update(status="ready", llm=llm, embedding=embedding, reranker=reranker)
+            models.pop("stage", None)
+            logger.info("Search models ready | warmup=%s", timings)
         except Exception:
-            app.state.models["status"] = "failed"
-            logger.exception("Model initialization failed; support remains available")
-    if settings.LOAD_SEARCH_MODELS:
-        threading.Thread(target=prepare, daemon=True, name="model-loader").start()
-    yield
+            models["status"] = "failed"
+            logger.exception("Search initialization failed | stage=%s", models.get("stage"))
+
+    task = asyncio.create_task(prepare(), name="model-loader") if settings.LOAD_SEARCH_MODELS else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
 
 setup_logging()
 logger = logging.getLogger(__name__)

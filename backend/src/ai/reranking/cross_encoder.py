@@ -5,6 +5,7 @@ import torch
 from sentence_transformers import CrossEncoder
 
 from src.ai.reranking.base import RerankerProvider
+from src.ai.rag_trace import count_inputs
 from src.utils.retry import load_with_retry
 
 
@@ -62,6 +63,7 @@ class CrossEncoderRerankerProvider(RerankerProvider):
 
         started = perf_counter()
         pairs = [(query, document) for document in documents]
+        count_inputs("reranker", self.model.tokenizer, pairs)
 
         try:
             with torch.inference_mode():
@@ -74,8 +76,6 @@ class CrossEncoderRerankerProvider(RerankerProvider):
 
             return [float(score) for score in scores]
         finally:
-            ...
-
             logger.info(
                 "Reranker finished | device=%s | pairs=%s | duration=%.2fs",
                 self.device,

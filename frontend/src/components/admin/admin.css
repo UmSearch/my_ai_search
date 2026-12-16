@@ -164,8 +164,6 @@
 .ad-appeal-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
 .ad-appeal-tabs [aria-pressed="true"] { background: #075c47; border-color: #075c47; color: white; }
 .ad-resource-inline > .ad-heading h1 { font-size: 18px; }
-.ad-appeals .support-panel--embedded { width: 100%; height: auto; min-height: 320px; box-shadow: none; border-radius: 16px; }
-.ad-appeals .support-panel--embedded .support-ticket-view { overflow: visible; }
 /* =========================================================
    ADMIN ANALYTICS DASHBOARD & PRINT TO PDF
    ========================================================= */
@@ -246,10 +244,6 @@
   margin-bottom: 20px;
 }
 
-.ad-charts-grid--three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-bottom: 0;
-}
 
 .ad-chart-box {
   padding: 22px;
@@ -414,8 +408,7 @@
   .ad-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ad-charts-grid,
-  .ad-charts-grid--three {
+  .ad-charts-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -446,8 +439,5 @@
   }
   .ad-charts-grid {
     grid-template-columns: 1fr 1fr !important;
-  }
-  .ad-charts-grid--three {
-    grid-template-columns: repeat(3, 1fr) !important;
   }
 }

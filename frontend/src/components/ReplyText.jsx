@@ -21,8 +21,6 @@ export function ReplyText({ text, messageId, illustrations = [] }) {
     if (pictures.has(index)) {
       return <IllustratedLine key={index} text={line} images={pictures.get(index)} />;
     }
-    const picture = line.match(/^!\[([^\]]*)\]\((\/api\/v1\/knowledge-assets\/[a-f0-9]{64}\.png)\)$/);
-    if (picture) return <a key={index} href={picture[2]} target="_blank" rel="noreferrer"><img className="support-manual-image" src={picture[2]} alt={picture[1]} loading="lazy" /></a>;
     const match = line.match(/^(.*?):\s*((?:https?:\/\/|\/api\/)[^\s]+)$/);
     if (match && isSourceUrl(match[2])) {
       sources.push({ title: match[1], url: match[2] });
