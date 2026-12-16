@@ -101,10 +101,11 @@ class AdminService(BaseService):
         except DatabaseException as error:
             raise AdminStorageException from error
 
-    async def get_escalations(self, limit=50, offset=0, work_status=None):
+    async def get_escalations(self, limit=50, offset=0, work_status=None, assigned_to=None):
         try:
             return await self.db.escalations.get_page(
-                limit, offset, **({"work_status": work_status} if work_status else {})
+                limit, offset, **({"work_status": work_status} if work_status else {}),
+                **({"assigned_to": assigned_to} if assigned_to is not None else {})
             )
         except DatabaseException as error:
             raise AdminStorageException from error
@@ -157,9 +158,9 @@ class AdminService(BaseService):
             await self.db.rollback()
             raise AdminStorageException from error
 
-    async def get_documents(self, limit=50, offset=0, archived=False):
+    async def get_documents(self, limit=50, offset=0, archived=False, q=""):
         try:
-            return await self.db.documents.get_page(limit, offset, is_archived=archived)
+            return await self.db.documents.get_page(limit, offset, is_archived=archived, title_query=q)
         except DatabaseException as error:
             raise AdminStorageException from error
 
@@ -513,6 +514,7 @@ class AdminService(BaseService):
             else:
                 fallback = await self.db.messages.get_unanswered_clusters(limit=5, offset=0)
                 data["top_gaps"] = fallback["items"]
+            data["feedback"] = await self.db.messages.get_feedback_analytics(days)
             return data
         except DatabaseException as error:
             raise AdminStorageException from error

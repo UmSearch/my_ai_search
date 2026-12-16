@@ -220,3 +220,27 @@ export function adminRequest(path, { method = "GET", data, signal } = {}) {
 export function getMyEscalations() {
   return request("/conversations/my-escalations", { cache: "no-store" });
 }
+
+export function searchConversationHistory(query, conversationIds, signal) {
+  return request("/conversations/search", {
+    method: "POST", signal,
+    body: JSON.stringify({ query, conversation_ids: conversationIds }),
+  });
+}
+export function rateAnswer(conversationId, messageId, rating) {
+  return request(`/conversations/${conversationId}/messages/${messageId}/feedback`, {
+    method: "PUT", body: JSON.stringify({ rating }),
+  });
+}
+export async function downloadAnalytics(days) {
+  const response = await fetch(`${API_BASE_URL}/admin/analytics/export?days=${days}`, { credentials: "include" });
+  if (!response.ok) throw new Error("Не удалось выгрузить аналитику");
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `analytics-${days}d.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

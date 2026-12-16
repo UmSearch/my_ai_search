@@ -710,6 +710,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
           <ChatArea
             key={activeConversationId || "new"}
             messages={messages}
+            feedbackEnabled={Boolean(user)}
             sending={sending}
             loading={loadingMessages}
             onSend={handleSendMessage}

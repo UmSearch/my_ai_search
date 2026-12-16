@@ -1,6 +1,6 @@
 from uuid import UUID
 from typing import Literal
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from src.api.dependencies import AdminIdDep, StaffIdDep, AdminServiceDep
 from src.schemas.admin import (
     Page,
@@ -110,9 +110,10 @@ async def get_escalations(
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0),
     work_status: Literal["new", "in_progress", "resolved", "closed"] | None = None,
+    assigned_to_me: bool = False,
 ):
     try:
-        return await service.get_escalations(limit, offset, work_status)
+        return await service.get_escalations(limit, offset, work_status, assigned_to=staff_id if assigned_to_me else None)
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error
 
@@ -171,9 +172,10 @@ async def get_documents(
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0),
     archived: bool = False,
+    q: str = Query("", max_length=200),
 ):
     try:
-        return await service.get_documents(limit, offset, archived)
+        return await service.get_documents(limit, offset, archived, q)
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error
 
@@ -406,6 +408,20 @@ async def get_analytics_dashboard(
         return await service.get_analytics_dashboard(days)
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error
+
+
+@admin_router.get("/analytics/export")
+async def export_analytics(admin_id: AdminIdDep, service: AdminServiceDep,
+                           days: int = Query(30, ge=1, le=365)):
+    from src.services.analytics_export import build_analytics_xlsx
+    try:
+        data = await service.get_analytics_dashboard(days)
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+    return Response(content=build_analytics_xlsx(data, days),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="analytics-{days}d.xlsx"',
+                             "Cache-Control": "no-store"})
 
 
 @admin_router.post("/users/{user_id}/reset-password")

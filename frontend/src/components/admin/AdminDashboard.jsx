@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { adminRequest } from "../../api/client";
+import { adminRequest, downloadAnalytics } from "../../api/client";
 import { Icon } from "../Icons";
 import { errorLabel } from "./AdminPanel";
 
@@ -97,6 +97,14 @@ export default function AdminDashboard({ onNavigate }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [rev, setRev] = useState(0);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState("");
+  async function exportExcel() {
+    setExportBusy(true); setExportError("");
+    try { await downloadAnalytics(days); }
+    catch { setExportError("Не удалось скачать Excel. Попробуйте снова."); }
+    finally { setExportBusy(false); }
+  }
 
   useEffect(() => {
     let active = true;
@@ -136,6 +144,8 @@ export default function AdminDashboard({ onNavigate }) {
             ))}
           </div>
           <button type="button" className="ad-button" onClick={() => setRev((v) => v + 1)}>↻ Обновить</button>
+          <button type="button" className="ad-button" disabled={exportBusy || loading || !!error} onClick={exportExcel}>{exportBusy ? "Выгружаем…" : "Скачать Excel"}</button>
+          {exportError && <small role="alert">{exportError}</small>}
           <button type="button" className="ad-button ad-primary" onClick={() => window.print()}>🖨 Печать / PDF</button>
         </div>
       </div>
@@ -179,6 +189,15 @@ export default function AdminDashboard({ onNavigate }) {
               <small>Всего заявок: {ov.total_tickets ?? 0} · Документов в БЗ: {ov.active_documents_count ?? 0}</small>
             </div>
           </div>
+
+          <article className="ad-card ad-chart-box">
+            <h3>Оценки ответов</h3>
+            <p>👍 {data.feedback?.positive ?? 0} · 👎 {data.feedback?.negative ?? 0}</p>
+            <p>Показаны последние 100 отрицательно оценённых ответов, созданных за выбранный период.</p>
+            {!data.feedback?.negative_answers?.length ? <p>Отрицательных оценок нет.</p> : <div className="ad-table-scroll"><table className="ad-table"><thead><tr><th>Дата ответа</th><th>Вопрос</th><th>Ответ</th></tr></thead><tbody>
+              {data.feedback.negative_answers.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString("ru-RU")}</td><td>{item.question || "—"}</td><td><details><summary>{item.answer?.slice(0, 100) || "Ответ"}…</summary><p style={{ whiteSpace: "pre-wrap" }}>{item.answer}</p></details></td></tr>)}
+            </tbody></table></div>}
+          </article>
 
           {/* Ряд 1: Таймлайн + Почасовая активность */}
           <div className="ad-charts-grid">

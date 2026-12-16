@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { searchConversationHistory } from "../api/client";
 import { ROLE_LABELS } from "./AuthScreen";
 
 function formatRelativeTime(
@@ -65,6 +67,32 @@ export default function Sidebar({
   onOpenTickets,
   ticketCount = 0,
 }) {
+  const [query, setQuery] = useState("");
+  const [remote, setRemote] = useState({ query: "", ids: [], state: "" });
+  const normalized = query.trim().toLocaleLowerCase("ru");
+  const idsKey = conversations.map((item) => item.id).join(",");
+  useEffect(() => {
+    if (!normalized) return;
+    const controller = new AbortController();
+    let active = true;
+    setRemote({ query: normalized, ids: [], state: "loading" });
+    const timer = setTimeout(async () => {
+      try {
+        const ids = idsKey.split(",").filter(Boolean);
+        const found = [];
+        for (let i = 0; i < ids.length; i += 500) {
+          found.push(...await searchConversationHistory(normalized, ids.slice(i, i + 500), controller.signal));
+        }
+        if (active) setRemote({ query: normalized, ids: found, state: "done" });
+      } catch {
+        if (active) setRemote({ query: normalized, ids: [], state: "error" });
+      }
+    }, 300);
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [normalized, idsKey]);
+  const matching = new Set(remote.query === normalized ? remote.ids : []);
+  const visible = conversations.filter((item) => !normalized || matching.has(item.id) ||
+    [item.title, item.preview].some((value) => String(value || "").toLocaleLowerCase("ru").includes(normalized)));
   return (
     <aside
       id="history-panel"
@@ -122,8 +150,16 @@ export default function Sidebar({
         <button type="button" className="new-chat-button" onClick={onNewConversation} title="Новый диалог">+</button>
       </div>
 
+      {open && <div style={{ padding: "0 12px 8px" }}>
+        <input type="search" aria-label="Поиск по истории диалогов" placeholder="Поиск по диалогам…" maxLength={200}
+          value={query} onChange={(event) => setQuery(event.target.value)}
+          style={{ width: "100%", boxSizing: "border-box", padding: "8px", border: "1px solid #b9c9c1", borderRadius: 8 }} />
+        {normalized && remote.query === normalized && remote.state === "loading" && <small role="status">Ищем в сообщениях…</small>}
+        {normalized && remote.query === normalized && remote.state === "error" && <small role="alert">Поиск в сообщениях недоступен. Показаны совпадения по названию.</small>}
+      </div>}
       <div className="conversation-list">
-        {conversations.map((conversation) => {
+        {normalized && !visible.length && remote.query === normalized && remote.state === "done" && <p role="status">Диалоги не найдены</p>}
+        {visible.map((conversation) => {
           const active = conversation.id === activeConversationId;
           return (
             <button

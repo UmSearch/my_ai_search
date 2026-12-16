@@ -4,6 +4,7 @@ import {
   useState,
 } from "react";
 
+import { rateAnswer } from "../api/client";
 import { Icon } from "./Icons.jsx";
 import { ReplyText } from "./ReplyText";
 
@@ -144,9 +145,32 @@ export default function ChatArea({
   sending,
   loading,
   onSend,
+  feedbackEnabled = false,
 }) {
   const [value, setValue] = useState("");
   const [copiedMessageId, setCopiedMessageId] = useState(null);
+  const [feedback, setFeedback] = useState({});
+  const [feedbackBusy, setFeedbackBusy] = useState({});
+  const [feedbackErrors, setFeedbackErrors] = useState({});
+  const feedbackPending = useRef(new Set());
+  function currentRating(message) {
+    return Object.hasOwn(feedback, message.id) ? feedback[message.id] : message.response_meta?.feedback?.rating ?? null;
+  }
+  async function submitFeedback(message, rating) {
+    if (feedbackPending.current.has(message.id)) return;
+    feedbackPending.current.add(message.id);
+    setFeedbackBusy((prev) => ({ ...prev, [message.id]: true }));
+    setFeedbackErrors((prev) => ({ ...prev, [message.id]: "" }));
+    try {
+      const result = await rateAnswer(message.conversation_id, message.id, currentRating(message) === rating ? null : rating);
+      setFeedback((prev) => ({ ...prev, [message.id]: result.rating }));
+    } catch {
+      setFeedbackErrors((prev) => ({ ...prev, [message.id]: "Оценка не сохранена. Повторите попытку." }));
+    } finally {
+      feedbackPending.current.delete(message.id);
+      setFeedbackBusy((prev) => ({ ...prev, [message.id]: false }));
+    }
+  }
 
   const messagesRef = useRef(null);
   const copiedTimerRef = useRef(null);
@@ -369,6 +393,16 @@ export default function ChatArea({
                         )}
 
                         <div className="assistant-response__actions">
+                          {!error && feedbackEnabled && message.role === "assistant" && message.id && message.conversation_id && <>
+                            {["up", "down"].map((rating) => <button key={rating} type="button"
+                              className={`message-action${currentRating(message) === rating ? " is-success" : ""}`}
+                              aria-label={rating === "up" ? "Полезный ответ" : "Неполезный ответ"}
+                              aria-pressed={currentRating(message) === rating}
+                              disabled={Boolean(feedbackBusy[message.id])} onClick={() => submitFeedback(message, rating)}>
+                              {rating === "up" ? "👍" : "👎"}
+                            </button>)}
+                            {feedbackErrors[message.id] && <small role="alert">{feedbackErrors[message.id]}</small>}
+                          </>}
                           {!error && (
                             <button
                               type="button"

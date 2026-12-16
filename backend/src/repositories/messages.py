@@ -391,3 +391,31 @@ class MessageRepository(BaseRepository):
             "tickets_by_status": tickets_by_status,
             "specialists_load": specialists_load,
         }
+
+    async def get_feedback_analytics(self, days: int):
+        # The dashboard period is based on the date the answer was created.
+        from sqlalchemy.orm import aliased
+        previous = aliased(self.model)
+        rating = self.model.response_meta["feedback"]["rating"].astext
+        period = self.model.created_at >= datetime.now(timezone.utc) - timedelta(days=days)
+        condition = (self.model.role == Role.assistant) & period
+        counts = (await self._execute(
+            select(rating.label("rating"), func.count().label("count"))
+            .where(condition, rating.in_(["up", "down"])).group_by(rating)
+        )).all()
+        totals = {row.rating: row.count for row in counts}
+        question = (
+            select(previous.content)
+            .where(previous.conversation_id == self.model.conversation_id,
+                   previous.role == Role.user, previous.created_at <= self.model.created_at)
+            .order_by(previous.created_at.desc(), previous.id.desc()).limit(1)
+            .correlate(self.model).scalar_subquery()
+        )
+        rows = (await self._execute(
+            select(self.model.id, self.model.conversation_id, self.model.created_at,
+                   question.label("question"), self.model.content.label("answer"))
+            .where(condition, rating == "down")
+            .order_by(self.model.created_at.desc(), self.model.id).limit(100)
+        )).mappings().all()
+        return {"positive": totals.get("up", 0), "negative": totals.get("down", 0),
+                "negative_answers": [dict(row) for row in rows]}

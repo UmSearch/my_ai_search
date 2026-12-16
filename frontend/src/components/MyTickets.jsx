@@ -53,6 +53,11 @@ export function useMyTickets(user) {
 
 export default function MyTickets({ tickets, error, onRetry, onClose }) {
   const dialog = useRef(null);
+  const [filter, setFilter] = useState("all");
+  const visible = tickets?.filter((ticket) => {
+    const closed = ["resolved", "closed"].includes(ticket.work_status);
+    return filter === "all" || (filter === "done" ? closed : !closed);
+  });
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
@@ -68,7 +73,11 @@ export default function MyTickets({ tickets, error, onRetry, onClose }) {
       {error && <p role="alert">Не удалось обновить заявки. <button onClick={onRetry}>Повторить</button></p>}
       {!error && tickets === null && <p role="status">Загружаем заявки…</p>}
       {!error && tickets?.length === 0 && <p>Здесь появятся вопросы, переданные специалисту 1С.</p>}
-      {tickets?.map((ticket) => (
+      <label>Статус <select aria-label="Статус моих заявок" value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <option value="all">Все заявки</option><option value="active">Активные</option><option value="done">Решённые и закрытые</option>
+      </select></label>
+      {!error && !!tickets?.length && !visible?.length && <p>Нет заявок с выбранным статусом.</p>}
+      {visible?.map((ticket) => (
         <article key={ticket.id}>
           <div className="ticket-meta">
             <time dateTime={ticket.created_at}>{new Date(ticket.created_at).toLocaleString("ru-RU")}</time>
