@@ -3,8 +3,8 @@ from uuid import UUID
 from fastapi import APIRouter
 from src.api.dependencies import ConversationServiceDep, DBDep, SearchUserDep, UserDataDep
 from src.schemas.escalations import EscalationSchema
-from src.schemas.messages import MessageSchema
-from src.schemas.conversations import ConversationSchema
+from src.schemas.messages import AnswerFeedback, MessageSchema
+from src.schemas.conversations import ConversationSchema, HistorySearch, HistoryResults
 from src.exceptions import NoConversationFoundHTTPException, NoConversationFoundException
 
 
@@ -16,6 +16,28 @@ async def add_conversation(
     conversation_service: ConversationServiceDep, user: SearchUserDep,
 ) -> ConversationSchema:
     return await conversation_service.create_conversation(user)
+
+
+@conversation_router.post("/search")
+async def search_history(
+    data: HistorySearch, conversation_service: ConversationServiceDep, user: SearchUserDep,
+) -> HistoryResults:
+    return await conversation_service.search_history(data, user)
+
+
+@conversation_router.put("/{conversation_id}/messages/{message_id}/feedback")
+async def rate_answer(
+    conversation_id: UUID,
+    message_id: UUID,
+    data: AnswerFeedback,
+    conversation_service: ConversationServiceDep,
+    user: SearchUserDep,
+) -> AnswerFeedback:
+    try:
+        await conversation_service.rate_answer(conversation_id, message_id, data.helpful, user)
+    except NoConversationFoundException as error:
+        raise NoConversationFoundHTTPException from error
+    return data
 
 
 @conversation_router.get("/my-escalations", response_model=list[EscalationSchema])

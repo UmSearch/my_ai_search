@@ -12,6 +12,7 @@ import MyTickets, { useMyTickets } from "./components/MyTickets";
 import {
   createConversation as createConversationRequest,
   getMessageHistory,
+  rateAnswer,
   sendMessage as sendMessageRequest,
 } from "./api/client";
 
@@ -130,6 +131,8 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
     )
   );
 
+  const [searchMatch, setSearchMatch] = useState(null);
+  const [votes, setVotes] = useState({});
   const [messagesByConversation, setMessagesByConversation] = useState({});
   const [sendingByConversation, setSendingByConversation] = useState({});
   const [loadingByConversation, setLoadingByConversation] = useState({});
@@ -192,7 +195,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
     if (!mobilePanelOpen) return;
     const previous = document.activeElement;
     const panel = document.getElementById("history-panel");
-    const focusable = () => [...panel.querySelectorAll('button:not(:disabled), a[href], [tabindex="0"]')]
+    const focusable = () => [...panel.querySelectorAll('button:not(:disabled), input:not(:disabled), a[href], [tabindex="0"]')]
       .filter((element) => element.getClientRects().length > 0);
     focusable()[0]?.focus();
     const handleKey = (event) => {
@@ -282,6 +285,36 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
     );
   }, [activeConversationId]);
 
+  async function handleVote(message, helpful) {
+    const { id, conversation_id: conversationId } = message;
+    const status = (value) => setVotes((current) => ({ ...current, [id]: value }));
+    status("saving");
+    try {
+      const saved = await rateAnswer(conversationId, id, helpful);
+      updateMessages(conversationId, (messages) => messages.map((item) =>
+        item.id === id ? { ...item, helpful: saved.helpful } : item
+      ));
+      status(null);
+    } catch {
+      status("error");
+    }
+  }
+
+  function selectConversation(id, match = null) {
+    if (match && !conversations.some((item) => item.id === id)) {
+      setConversations((items) => [{
+        id, title: buildConversationTitle(match.excerpt),
+        preview: buildConversationPreview(match.excerpt), updated_at: match.created_at,
+      }, ...items]);
+    }
+    if (match && activeConversationId === id && !messages.some((m) => m.id === match.message_id)) {
+      loadConversationMessages(id);
+    }
+    setSearchMatch(match ? { message_id: match.message_id } : null);
+    setActiveConversationId(id);
+    setMobilePanel(null);
+  }
+
   async function createConversation() {
     if (creatingRef.current) return null;
     creatingRef.current = true;
@@ -312,6 +345,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
         ]
       );
 
+      setSearchMatch(null);
       setActiveConversationId(
         data.id
       );
@@ -456,6 +490,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
 
 
     if (pendingRef.current.has(conversationId)) return;
+    setSearchMatch(null);
     pendingRef.current.add(conversationId);
     historyVersions.current[conversationId] = (historyVersions.current[conversationId] || 0) + 1;
     setLoadingByConversation((current) => ({ ...current, [conversationId]: false }));
@@ -671,14 +706,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
 
         onToggle={() => isMobile ? setMobilePanel(null) : setSidebarOpen((current) => !current)}
 
-        onSelectConversation={(
-          id
-        ) => {
-          setActiveConversationId(
-            id
-          );
-          setMobilePanel(null);
-        }}
+        onSelectConversation={selectConversation}
 
         onNewConversation={() => { setMobilePanel(null); createConversation(); }}
 
@@ -713,6 +741,9 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
             sending={sending}
             loading={loadingMessages}
             onSend={handleSendMessage}
+            searchMatch={searchMatch}
+            onVote={handleVote}
+            votes={votes}
           />
         </section>
       </main>

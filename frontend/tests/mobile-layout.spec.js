@@ -13,7 +13,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 430 }
       if (path.endsWith('/conversations')) body = { id: 'test-conversation' };
       if (path.endsWith('/chat/messages')) {
         sent = true;
-        body = { status: 'answered', answer: 'Тестовый ответ.', sources: [], confidence: 1 };
+        body = { message_id: 'test-answer', status: 'answered', answer: 'Тестовый ответ.', sources: [], confidence: 1 };
       }
       await route.fulfill({ json: body });
     });

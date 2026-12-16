@@ -1,7 +1,11 @@
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from openpyxl import load_workbook
+from sqlalchemy import delete, update
 
 from src.api.dependencies import get_notification_provider, get_rag_service
 from src.api.v1 import knowledge_assets
@@ -9,7 +13,10 @@ from src.ai.onec_assets import IMAGES
 from src.config import settings
 from src.main import app
 from src.schemas.rag import AnswerIllustration, RAGResultSchema, RAGStatus
-from tests.fakes.rag import NotFoundFakeRAGService
+from src.models.documents import DocumentORM
+from src.models.messages import MessageORM
+from tests.conftest import test_session_maker as session_maker
+from tests.fakes.rag import AnsweredFakeRAGService, NotFoundFakeRAGService
 
 
 @pytest.fixture
@@ -131,3 +138,146 @@ async def test_lavr_search_ticket_and_staff_access(local_demo):
     client.cookies.update(owner)
     tickets = (await client.get("/api/v1/conversations/my-escalations")).json()
     assert tickets[0]["resolution"] == "Вопрос решён."
+
+
+async def ask(client, cid, message):
+    reply = await client.post("/api/v1/chat/messages", json={"conversation_id": cid, "message": message})
+    assert reply.status_code == 200
+    return reply.json()["message_id"]
+
+
+async def test_search_scopes_and_feedback_access(local_demo):
+    client = local_demo
+    app.dependency_overrides[get_rag_service] = AnsweredFakeRAGService
+    conversations = "/api/v1/conversations"
+    search = conversations + "/search"
+    guest = (await client.post(conversations)).json()["id"]
+    gid = await ask(client, guest, "Остатки 10%_")
+    guest_vote = f"{conversations}/{guest}/messages/{gid}/feedback"
+    assert (await client.put(guest_vote, json={"helpful": True})).status_code == 200
+    assert not (await client.post(search, json={"query": "остатки"})).json()["items"]
+
+    await sign_up(client, "user")
+    cid = (await client.post(conversations)).json()["id"]
+    mid = await ask(client, cid, "Остатки 10%_")
+    await ask(client, cid, "Разрешения")
+    body = {"query": "  ДОКУМЕНТАЦИИ ", "guest_ids": [guest, cid], "limit": 1}
+    first = (await client.post(search, json=body)).json()
+    second = (await client.post(search, json={**body, "offset": 1})).json()
+    assert first["has_more"] and not second["has_more"]
+    assert second["items"][0]["message_id"] == mid
+    assert "документации" in second["items"][0]["excerpt"]
+    match = (await client.post(search, json={"query": "%_"})).json()["items"]
+    assert len(match) == 1 and match[0]["conversation_id"] == cid
+    assert (await client.post(search, json={"query": "  "})).status_code == 422
+
+    messages = f"{conversations}/{cid}/messages"
+    url = f"{messages}/{mid}/feedback"
+    down = {"helpful": False}
+    assert (await client.put(f"{messages}/{match[0]['message_id']}/feedback", json=down)).status_code == 404
+    assert (await client.put(f"{messages}/{gid}/feedback", json=down)).status_code == 404
+    assert (await client.put(guest_vote, json=down)).status_code == 404
+    assert (await client.put(url, json={"helpful": 1})).status_code == 422
+    for value in [False, False, True, None]:
+        saved = await client.put(url, json={"helpful": value})
+        assert saved.status_code == 200
+        assert (await client.get(messages)).json()[1]["helpful"] is value
+
+    client.cookies.clear()
+    assert (await client.put(url, json=down)).status_code == 404
+    results = (await client.post(search, json=body)).json()
+    assert results["items"][0]["message_id"] == gid and not results["has_more"]
+    await sign_up(client, "admin")
+    assert not (await client.post(search, json=body)).json()["items"]
+    assert (await client.put(url, json=down)).status_code == 404
+
+
+async def test_negative_feedback_period_permissions_and_excel(local_demo):
+    client = local_demo
+    app.dependency_overrides[get_rag_service] = AnsweredFakeRAGService
+    await sign_up(client, "user")
+    cid = (await client.post("/api/v1/conversations")).json()["id"]
+    for question, vote in [("Архив", False), ("=1+1", False), ("Склад", True), ("Цены", False)]:
+        mid = await ask(client, cid, question)
+        url = f"/api/v1/conversations/{cid}/messages/{mid}/feedback"
+        assert (await client.put(url, json={"helpful": vote})).status_code == 200
+        if question == "Архив":
+            async with session_maker() as session:
+                await session.execute(update(MessageORM).where(MessageORM.id == mid).values(
+                    rated_at=datetime.now(timezone.utc) - timedelta(days=4)
+                ))
+                await session.commit()
+            assert (await client.put(url, json={"helpful": vote})).status_code == 200
+
+    base = "/api/v1/admin/analytics/"
+    for role in ["user", "it"]:
+        if role == "it":
+            await sign_up(client, role)
+        for endpoint in ("feedback", "export"):
+            assert (await client.get(base + endpoint)).status_code == 403
+
+    await sign_up(client, "admin")
+    page = (await client.get(base + "feedback?days=1&limit=1&offset=1")).json()
+    assert page["total"] == 2 and page["positive"] == 1
+    assert len(page["items"]) == 1 and page["items"][0]["question"] == "=1+1"
+    assert (await client.get(base + "feedback?days=7")).json()["total"] == 3
+    assert (await client.get(base + "export?days=0")).status_code == 422
+    report = await client.get(base + "export?days=1")
+    assert report.status_code == 200 and "xlsx" in report.headers["content-disposition"]
+    book = load_workbook(BytesIO(report.content))
+    negatives = book["Отрицательные оценки"]
+    assert negatives.max_row == 3
+    assert negatives["B3"].value == "=1+1" and negatives["B3"].data_type == "s"
+    assert negatives["C3"].value == "Тестовый ответ из документации."
+    assert book["Нагрузка"].max_row == 25
+    assert dict(list(book["Сводка"].values)[1:])["Отрицательные оценки за период"] == 2
+
+
+async def test_my_assignments_combine_with_status(local_demo):
+    client = local_demo
+    cid = (await client.post("/api/v1/conversations")).json()["id"]
+    await ask(client, cid, "Первый вопрос")
+    await ask(client, cid, "Второй вопрос")
+    it = await sign_up(client, "it")
+    url = "/api/v1/admin/escalations"
+    items = (await client.get(url)).json()["items"]
+    assert len(items) == 2
+    mine = url + "?assigned_to_me=true"
+    assert (await client.get(mine)).json()["total"] == 0
+    result = await client.patch(url + "/" + items[0]["id"], json={
+        "assigned_to": it["id"], "work_status": "in_progress",
+    })
+    assert result.status_code == 200
+    assert (await client.get(mine + "&work_status=new")).json()["total"] == 0
+    page = (await client.get(mine + "&work_status=in_progress")).json()
+    assert page["total"] == 1 and page["items"][0]["id"] == items[0]["id"]
+    await sign_up(client, "admin")
+    assert (await client.get(mine)).json()["total"] == 0
+
+
+async def test_document_title_search_before_pagination(local_demo):
+    client = local_demo
+    await sign_up(client, "admin")
+    token = str(uuid4())
+    docs = [
+        DocumentORM(title=title, is_archived=archived, source_type="manual",
+                    source_url=f"https://example.com/{token}/{n}", checksum=uuid4().hex, content=token)
+        for n, (title, archived) in enumerate([
+            (f"{token} Заказ %_1", False), (f"{token} Заказ %_2", False),
+            (f"{token} Заказ 123", False), (f"{token} Заказ %_3", True), ("Другой", False),
+        ])
+    ]
+    async with session_maker() as session:
+        session.add_all(docs)
+        await session.commit()
+        try:
+            params = {"q": f"  {token} заказ %_  ", "limit": 1, "offset": 1}
+            url = "/api/v1/admin/documents"
+            page = (await client.get(url, params=params)).json()
+            assert page["total"] == 2 and len(page["items"]) == 1
+            params.update(archived=True, offset=0)
+            archived = (await client.get(url, params=params)).json()
+            assert archived["total"] == 1 and archived["items"][0]["title"].endswith("%_3")
+        finally:
+            await session.execute(delete(DocumentORM).where(DocumentORM.id.in_([d.id for d in docs])))
+            await session.commit()

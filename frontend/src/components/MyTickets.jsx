@@ -8,8 +8,12 @@ const STATUS = {
   closed: "Закрыта",
 };
 
+function isDone(ticket) {
+  return ["resolved", "closed"].includes(ticket.work_status);
+}
+
 function hasAnswer(ticket) {
-  return ["resolved", "closed"].includes(ticket.work_status) && ticket.resolution?.trim();
+  return isDone(ticket) && ticket.resolution?.trim();
 }
 
 export function useMyTickets(user) {
@@ -52,6 +56,10 @@ export function useMyTickets(user) {
 }
 
 export default function MyTickets({ tickets, error, onRetry, onClose }) {
+  const [filter, setFilter] = useState("all");
+  const visible = tickets?.filter((ticket) =>
+    filter === "all" || isDone(ticket) === (filter === "done")
+  );
   const dialog = useRef(null);
   useEffect(() => {
     const element = dialog.current;
@@ -68,7 +76,17 @@ export default function MyTickets({ tickets, error, onRetry, onClose }) {
       {error && <p role="alert">Не удалось обновить заявки. <button onClick={onRetry}>Повторить</button></p>}
       {!error && tickets === null && <p role="status">Загружаем заявки…</p>}
       {!error && tickets?.length === 0 && <p>Здесь появятся вопросы, переданные специалисту 1С.</p>}
-      {tickets?.map((ticket) => (
+      {!!tickets?.length && (
+        <div className="ticket-filters" role="group" aria-label="Статус заявки">
+          {[["all", "Все"], ["active", "Активные"], ["done", "Решённые"]].map(([key, label]) => (
+            <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {!!tickets?.length && !visible.length && <p role="status">Нет заявок с таким статусом.</p>}
+      {visible?.map((ticket) => (
         <article key={ticket.id}>
           <div className="ticket-meta">
             <time dateTime={ticket.created_at}>{new Date(ticket.created_at).toLocaleString("ru-RU")}</time>

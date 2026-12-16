@@ -22,6 +22,19 @@ class Page(BaseModel, Generic[T]):
     offset: int
 
 
+class NegativeAnswer(BaseModel):
+    id: UUID
+    conversation_id: UUID
+    rated_at: datetime
+    question: str
+    answer: str
+    status: str | None
+
+
+class FeedbackPage(Page[NegativeAnswer]):
+    positive: int
+
+
 class AdminInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 

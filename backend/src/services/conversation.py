@@ -39,6 +39,17 @@ class ConversationService(BaseService):
         await self.accessible_state(conversation_id, user)
         return await self.db.messages.get_messages_by_conversation_id(conversation_id)
 
+    async def search_history(self, search, user):
+        return await self.db.messages.search_history(search, user.id if user else None)
+
+    async def rate_answer(self, conversation_id, message_id, helpful, user):
+        state = await self.accessible_state(conversation_id, user, for_update=True)
+        if state.get("_chat_owner") != (user.id if user else None):
+            raise NoConversationFoundException
+        if not await self.db.messages.set_feedback(conversation_id, message_id, helpful):
+            raise NoConversationFoundException
+        await self.db.commit()
+
     async def require_illustration_access(
         self, message_id: UUID, filename: str, user: UserDepSchema | None,
     ) -> None:

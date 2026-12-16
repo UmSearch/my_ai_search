@@ -1,5 +1,5 @@
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from src.models.enums import Role
 from datetime import datetime
 
@@ -16,6 +16,11 @@ class MessageAddSchema(MessageAddRequestSchema):
 class MessageSchema(MessageAddSchema):
     id: UUID
     created_at: datetime
+    helpful: bool | None = None
+
+
+class AnswerFeedback(BaseModel, extra="forbid"):
+    helpful: StrictBool | None
 
 
 class MessageSourceAddSchema(BaseModel):

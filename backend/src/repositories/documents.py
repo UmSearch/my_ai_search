@@ -68,22 +68,21 @@ class DocumentRepository(BaseRepository):
         ).scalar_one_or_none()
         return self.mapper.map_to_domain_entity(row) if row else None
 
-    async def get_page(self, limit=50, offset=0, **filter_by):
+    async def get_page(self, limit=50, offset=0, *, q="", **filter_by):
         from sqlalchemy import select, func
         from src.schemas.documents import DocumentSummary
 
         fields = [getattr(self.model, name) for name in DocumentSummary.model_fields]
+        query = select(*fields).filter_by(**filter_by)
+        if q:
+            query = query.where(self.model.title.icontains(q, autoescape=True))
         total = (
-            await self._execute(
-                select(func.count()).select_from(self.model).filter_by(**filter_by)
-            )
+            await self._execute(query.with_only_columns(func.count(), maintain_column_froms=True))
         ).scalar_one()
         rows = (
             (
                 await self._execute(
-                    select(*fields)
-                    .filter_by(**filter_by)
-                    .order_by(self.model.updated_at.desc(), self.model.id)
+                    query.order_by(self.model.updated_at.desc(), self.model.id)
                     .limit(limit)
                     .offset(offset)
                 )
