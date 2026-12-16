@@ -4,28 +4,44 @@ import re
 from src.ai.illustrations import evidence_text
 
 
-# User vocabulary -> manual headings. Never answer from this list.
+# Normalize common requests separately from the names of manual sections.
+_VIEW = r"(?:(?:по|про)?смотреть|проверить|увидеть|найти|узнать|открыть|глянуть|поглядеть|взглянуть на|вывести|показать)"
+_CREATE = r"(?:создать|оформить|сформировать|сделать|завести|добавить|зарегистрировать)"
+_STOCK = r"остат(?:ки|ок|кам|ков)"
+_GOODS = r"(?:товар(?:ов|а|ы)?|номенклатур[ыау]|продукци[ию])"
+_WAREHOUSE = r"(?:на (?:всех )?складах|на складе|по складам|по складу)"
 _TOPICS = (
-    (r"(?:посмотреть|проверить|увидеть|найти|узнать|посмотреть отчет по) "
-     r"остат(?:ки|ок|кам)(?: товар(?:ов|а)| номенклатуры)?(?: на (?:всех )?складах| на складе| по складам)?",
+    (rf"(?:{_VIEW} )?(?:отчет (?:по |об )?)?(?:складские )?{_STOCK}"
+     rf"(?: (?:по )?{_GOODS})?(?: {_WAREHOUSE})?",
      "Отчет «Остатки и доступность товаров»"),
-    (r"(?:создать|оформить|сформировать|сделать|завести) заказ поставщику",
-     "Заказ поставщику → Формирование заказов"),
+    (rf"(?:{_VIEW} )?{_WAREHOUSE} {_STOCK}(?: {_GOODS})?",
+     "Отчет «Остатки и доступность товаров»"),
+    (rf"{_CREATE} заказ поставщику", "Заказ поставщику → Формирование заказов"),
     (r"(?:подобрать|добавить|выбрать) товар(?:ы)? в заказ(?:е)?(?: клиента)?",
      "Форма подбора товаров и складов из заказа"),
-    (r"(?:создать|сделать|оформить|провести) возврат(?: товар(?:ов|а)?)? поставщику",
+    (rf"(?:{_CREATE}|провести) возврат(?: товар(?:ов|а)?)? поставщику",
      "Возврат товаров поставщику"),
+    (rf"(?:(?:{_CREATE}|провести) перемещение|переместить|перевести)"
+     rf"(?: {_GOODS})? (?:между складами|с(?:о)? склада на склад|с одного склада на другой(?: склад)?)",
+     "Операция перемещения товаров со склада на склад"),
+    (rf"(?:{_CREATE} заказ|заказать) на производство", "Заказы на производство"),
+    (rf"{_CREATE} кассу(?: предприятия| организации)?", "Кассы предприятия"),
 )
+
+
+def _normalize(question: str) -> str:
+    text = normalized_heading(question)
+    text = re.sub(r"\bв 1[сc](?::?erp)?\b", " ", text)
+    text = re.sub(r"\b(?:подскажите|скажите|пожалуйста)\b[, ]*", " ", text)
+    return " ".join(text.strip(" ,?!.").split())
 
 
 def heading_for(question: str) -> str | None:
     # Restrict shortcuts to complete, general questions. Additional conditions,
     # actual balances, errors, negation and other cases go through normal retrieval.
-    text = question.lower().replace("ё", "е")
-    text = re.sub(r"\bв 1[сc](?::?erp)?\b", " ", text)
-    text = " ".join(text.strip(" ?!.").split())
+    text = _normalize(question)
     for pattern, heading in _TOPICS:
-        if re.fullmatch(r"(?:как |где |где и как )?(?:можно )?" + pattern, text):
+        if re.fullmatch(r"(?:как |где |где и как |как и где )?(?:мне )?(?:можно )?" + pattern, text):
             return heading
     definition = re.fullmatch(
         r"(?:что такое|что означает(?: термин)?|для чего (?:нуж(?:ен|на|ны|но)|"
@@ -60,7 +76,7 @@ def introduction(content: str) -> str:
 
 
 def menu_target(question: str) -> str | None:
-    text = normalized_heading(question).strip(" ?!.")
+    text = _normalize(question)
     match = re.fullmatch(
         r"(?:где (?:можно )?(?:регистрируется|находится|найти|открыть|создать|"
         r"регистрировать|оформить)|как (?:открыть|найти)|в каком разделе (?:находится|открыть)) "
@@ -79,3 +95,30 @@ def menu_excerpt(content: str, target: str) -> str:
                 and re.search(r"\b(?:списке|разделе|отчет|документ|меню|ссылке|справочник)\b", text)):
             return paragraph.strip()
     return ""
+
+
+def matching_menu(question: str, ranked):
+    """Recover an explicit menu path if the selector abstains on a navigation query."""
+    match = re.fullmatch(
+        rf"(?:как |где |в каком разделе )(?:можно )?(?:{_VIEW} )?(.+)", _normalize(question)
+    )
+    if not match:
+        return None
+    subject = match[1]
+    if re.search(r"\b(?:не|нет|без|кроме|если|за|при|или|сейчас|сегодня|вчера|мой|наш)\b", subject):
+        return None
+    # Require all significant terms in the same paragraph, in addition to
+    # a strong reranker score and a concrete multi-level navigation path.
+    words = [w for w in re.findall(r"\w+", subject) if w not in {"в", "на", "по", "и", "для"}]
+    if len(words) < 2 or any(len(w) < 4 for w in words):
+        return None
+    for passage, score in ranked[:8]:
+        if score < 0.85:
+            continue
+        for paragraph in evidence_text(passage.text).split("\n\n"):
+            if not 35 <= len(paragraph) <= 1000 or len(re.findall(r"\s[–—-]\s| → ", paragraph)) < 2:
+                continue
+            text = normalized_heading(paragraph)
+            if all(re.search(r"\b" + re.escape(w[:max(4, len(w)-2)]) + r"\w*\b", text) for w in words):
+                return passage.title, paragraph
+    return None

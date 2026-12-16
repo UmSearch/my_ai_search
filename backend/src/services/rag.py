@@ -9,7 +9,7 @@ from src.ai.llm.base import LLMProvider
 from src.ai.evidence import collect_evidence, compatible_title, serialize_evidence
 from src.ai.illustrations import evidence_text, illustrate_answer
 from src.ai.onec_assets import SOURCE as ONEC_SOURCE
-from src.ai.onec_navigation import heading_for, introduction, menu_excerpt, menu_target
+from src.ai.onec_navigation import heading_for, introduction, matching_menu, menu_excerpt, menu_target
 from src.ai.reranking.base import RerankerProvider
 from src.core.logging import log_execution_time
 from src.schemas.rag import (
@@ -92,8 +92,9 @@ class RAGService(BaseService):
             return RAGResultSchema(status=RAGStatus.NOT_FOUND, answer=None,
                                    sources=[], confidence=None, used_chunks=[])
 
-        target = menu_target(question)
-        heading = heading_for(question) or target
+        heading = heading_for(question)
+        target = None if heading else menu_target(question)
+        heading = heading or target
         if heading:
             direct = await self._manual_introduction(heading, target)
             if direct:
@@ -269,17 +270,29 @@ class RAGService(BaseService):
             perf_counter() - started,
         )
 
-        if not answer_llm.answerable:
-            return await self._unanswered(question, confidence=confidence)
+        if answer_llm.answerable:
+            answer_text = answer_llm.answer or ""
+            titles = getattr(answer_llm, "source_titles", None)
+        else:
+            manual = [
+                (passage, score) for passage, score in ranked_passages
+                if any(getattr(d, "source_type", None) == ONEC_SOURCE and d.title == passage.title
+                       for d in bounded_sources.values())
+            ]
+            path = matching_menu(question, manual)
+            if not path:
+                return await self._unanswered(question, confidence=confidence)
+            title, answer_text = path
+            titles = [title]
 
-        if getattr(answer_llm, "source_titles", None):
-            sources = [source for source in sources if source.title in answer_llm.source_titles]
+        if titles:
+            sources = [source for source in sources if source.title in titles]
             selected_documents = {source.document_id for source in sources}
             selected_chunks = {chunk.chunk_id for chunk, _ in best_chunks if chunk.document_id in selected_documents}
             used_chunks = [chunk for chunk in used_chunks if chunk.chunk_id in selected_chunks]
 
         answer, illustrations = illustrate_answer(
-            answer_llm.answer or "",
+            answer_text,
             [bounded_sources[s.document_id] for s in sources if s.document_id in bounded_sources],
         )
         if not answer.strip():

@@ -1,6 +1,7 @@
 import pytest
 
-from src.ai.onec_navigation import heading_for, introduction, menu_excerpt, menu_target
+from src.ai.onec_navigation import heading_for, introduction, matching_menu, menu_excerpt, menu_target
+from src.ai.evidence import EvidencePassage
 
 
 @pytest.mark.parametrize(("question", "heading"), [
@@ -42,3 +43,39 @@ def test_menu_answer_requires_named_object_and_a_real_path_in_one_paragraph():
     assert not menu_excerpt(intro, target)
     assert not menu_excerpt(path, "заказ клиента")
     assert menu_target("Почему не открывается документ Пересчет товаров?") is None
+
+
+@pytest.mark.parametrize("question", [
+    "как просмотреть остаток товаров на складе?",
+    "Подскажите, где просмотреть остатки товара на складе в 1С?",
+    "Где найти остатки по складам?",
+    "Как в 1С:ERP посмотреть на складе остаток товара?",
+    "Где проверить складские остатки?",
+    "Как мне увидеть остаток товаров по складу?",
+])
+def test_stock_report_rephrasing(question):
+    assert heading_for(question) == "Отчет «Остатки и доступность товаров»"
+
+
+@pytest.mark.parametrize(("question", "expected"), [
+    ("Как оформить перемещение товара между складами?", "со склада на склад"),
+    ("Как переместить товары с одного склада на другой?", "со склада на склад"),
+    ("как заказать на производство", "Заказы на производство"),
+    ("как создать кассу?", "Кассы предприятия"),
+])
+def test_document_navigation(question, expected):
+    assert expected in heading_for(question)
+
+
+def test_menu_fallback_requires_textual_evidence_and_no_special_conditions():
+    text = "Отчет Продажи по клиентам находится в разделе Продажи – Анализ – Отчеты."
+    p = EvidencePassage("Продажи", "", text)
+    question = "Где посмотреть продажи по клиентам?"
+    assert matching_menu(question, [(p, 0.95)]) == ("Продажи", text)
+    assert not matching_menu(question, [(p, 0.2)])
+    assert not matching_menu(question, [(EvidencePassage("Продажи", "", "Продажи по клиентам"), 0.98)])
+    for q in ("Где посмотреть продажи по клиентам за июнь?", "Где посмотреть закупки по клиентам?",
+              "Сколько продаж у нас сегодня?", "Как удалить продажи по клиентам?",
+              "Как просмотреть остатки товаров на складе за прошлый год?"):
+        assert not matching_menu(q, [(p, 0.99)])
+        assert heading_for(q) is None
