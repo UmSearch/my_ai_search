@@ -504,7 +504,7 @@ class AdminService(BaseService):
             raise AdminStorageException from error 
 
     
-    async def get_analytics_dashboard(self, days: int = 30):
+    async def get_analytics_dashboard(self, days: int = 30, *, feedback_limit: int | None = 100):
         try:
             data = await self.db.messages.get_analytics_dashboard(days)
             if self.embedding_provider is not None:
@@ -514,7 +514,7 @@ class AdminService(BaseService):
             else:
                 fallback = await self.db.messages.get_unanswered_clusters(limit=5, offset=0)
                 data["top_gaps"] = fallback["items"]
-            data["feedback"] = await self.db.messages.get_feedback_analytics(days)
+            data["feedback"] = await self.db.messages.get_feedback_analytics(days, limit=feedback_limit)
             return data
         except DatabaseException as error:
             raise AdminStorageException from error

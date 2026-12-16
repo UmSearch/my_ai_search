@@ -393,7 +393,7 @@ export default function ChatArea({
                         )}
 
                         <div className="assistant-response__actions">
-                          {!error && feedbackEnabled && message.role === "assistant" && message.id && message.conversation_id && <>
+                          {!error && feedbackEnabled && message.role === "assistant" && /^[0-9a-f-]{36}$/i.test(message.id || "") && /^[0-9a-f-]{36}$/i.test(message.conversation_id || "") && <>
                             {["up", "down"].map((rating) => <button key={rating} type="button"
                               className={`message-action${currentRating(message) === rating ? " is-success" : ""}`}
                               aria-label={rating === "up" ? "Полезный ответ" : "Неполезный ответ"}

@@ -12,7 +12,7 @@ def _value(value):
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     if isinstance(value, (dict, list, tuple)):
-        return json.dumps(value, ensure_ascii=False, default=str)
+        value = json.dumps(value, ensure_ascii=False, default=str)
     if value is None or isinstance(value, (bool, int, float)):
         return value
     return ILLEGAL_CHARACTERS_RE.sub("", str(value))[:32767]
@@ -29,9 +29,9 @@ def _sheet(book, name, rows):
     for cell in sheet[1]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="0D8064")
-    for row in rows:
+    for row_index, row in enumerate(rows, 2):
         for column, key in enumerate(keys, 1):
-            cell = sheet.cell(sheet.max_row + 1 if column == 1 else sheet.max_row, column, _value(row.get(key)))
+            cell = sheet.cell(row_index, column, _value(row.get(key)))
             if isinstance(cell.value, str):
                 cell.data_type = "s"  # Never evaluate user content as an Excel formula.
     sheet.freeze_panes = "A2"
@@ -49,9 +49,10 @@ def build_analytics_xlsx(data, days):
                             "negative_ratings": feedback.get("negative", 0)}])
     for key, title in (("timeline", "Динамика"), ("hourly_distribution", "Часы"),
                        ("equipment_breakdown", "Оборудование"), ("tickets_by_status", "Заявки"),
-                       ("top_gaps", "Пробелы")):
+                       ("top_gaps", "Пробелы"), ("specialists_load", "Нагрузка специалистов")):
         _sheet(book, title, data.get(key) or [])
-    _sheet(book, "Отрицательные оценки (100)", feedback.get("negative_answers") or [])
+    _sheet(book, "Всплеск проблем", [data["spike_alert"]] if data.get("spike_alert") else [])
+    _sheet(book, "Отрицательные оценки", feedback.get("negative_answers") or [])
     output = BytesIO()
     book.save(output)
     return output.getvalue()

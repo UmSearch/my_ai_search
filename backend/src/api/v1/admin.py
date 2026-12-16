@@ -415,10 +415,12 @@ async def export_analytics(admin_id: AdminIdDep, service: AdminServiceDep,
                            days: int = Query(30, ge=1, le=365)):
     from src.services.analytics_export import build_analytics_xlsx
     try:
-        data = await service.get_analytics_dashboard(days)
+        data = await service.get_analytics_dashboard(days, feedback_limit=None)
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error
-    return Response(content=build_analytics_xlsx(data, days),
+    from asyncio import to_thread
+    content = await to_thread(build_analytics_xlsx, data, days)
+    return Response(content=content,
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="analytics-{days}d.xlsx"',
                              "Cache-Control": "no-store"})

@@ -392,7 +392,7 @@ class MessageRepository(BaseRepository):
             "specialists_load": specialists_load,
         }
 
-    async def get_feedback_analytics(self, days: int):
+    async def get_feedback_analytics(self, days: int, *, limit: int | None = 100):
         # The dashboard period is based on the date the answer was created.
         from sqlalchemy.orm import aliased
         previous = aliased(self.model)
@@ -413,9 +413,11 @@ class MessageRepository(BaseRepository):
         )
         rows = (await self._execute(
             select(self.model.id, self.model.conversation_id, self.model.created_at,
-                   question.label("question"), self.model.content.label("answer"))
+                   func.coalesce(self.model.response_meta["question"].astext, question).label("question"),
+                   self.model.content.label("answer"),
+                   self.model.response_meta["feedback"]["rated_at"].astext.label("rated_at"))
             .where(condition, rating == "down")
-            .order_by(self.model.created_at.desc(), self.model.id).limit(100)
+            .order_by(self.model.created_at.desc(), self.model.id).limit(limit)
         )).mappings().all()
         return {"positive": totals.get("up", 0), "negative": totals.get("down", 0),
                 "negative_answers": [dict(row) for row in rows]}
