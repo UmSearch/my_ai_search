@@ -1,3 +1,5 @@
+from sqlalchemy import Computed
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from uuid import UUID
 
 from src.database import Base
@@ -12,3 +14,7 @@ class DocumentChunkORM(Base):
     content: Mapped[str] = mapped_column(Text())
     embedding: Mapped[list[float]] = mapped_column(VECTOR(1024))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+
+    content_terms = mapped_column(
+        TSVECTOR, Computed("to_tsvector('russian', lower(content))", persisted=True), deferred=True
+    )

@@ -1,3 +1,5 @@
+from sqlalchemy import Computed
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from datetime import datetime
 
 from sqlalchemy import DateTime, String, Text, func, Boolean, text
@@ -29,4 +31,8 @@ class DocumentORM(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False
+    )
+
+    title_terms = mapped_column(
+        TSVECTOR, Computed("to_tsvector('russian', lower(title))", persisted=True), deferred=True
     )

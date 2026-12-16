@@ -220,11 +220,11 @@ class DocumentChunkRepository(BaseRepository):
                 term_query = func.plainto_tsquery("russian", term)
                 title_match = or_(
                     title_match,
-                    func.to_tsvector("russian", title_text).op("@@")(term_query),
+                    DocumentORM.title_terms.op("@@")(term_query),
                 )
                 content_match = or_(
                     content_match,
-                    func.to_tsvector("russian", content_text).op("@@")(term_query),
+                    self.model.content_terms.op("@@")(term_query),
                 )
 
             conditions.extend([

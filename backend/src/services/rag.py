@@ -9,6 +9,7 @@ from src.ai.llm.base import LLMProvider
 from src.ai.evidence import collect_evidence, compatible_title, serialize_evidence
 from src.ai.illustrations import evidence_text, illustrate_answer
 from src.ai.onec_assets import SOURCE as ONEC_SOURCE
+from src.ai.onec_navigation import heading_for, introduction
 from src.ai.reranking.base import RerankerProvider
 from src.core.logging import log_execution_time
 from src.schemas.rag import (
@@ -90,6 +91,12 @@ class RAGService(BaseService):
         if route == "NOT_FOUND":
             return RAGResultSchema(status=RAGStatus.NOT_FOUND, answer=None,
                                    sources=[], confidence=None, used_chunks=[])
+
+        heading = heading_for(question)
+        if heading:
+            direct = await self._manual_introduction(heading)
+            if direct:
+                return direct
 
         queries = (question, search_query) if route == "REWRITTEN" else (question,)
         started = perf_counter()
@@ -230,6 +237,20 @@ class RAGService(BaseService):
         passage_scores = await self._rerank(queries, [p.ranking_text for p in passages])
         ranked_passages = sorted(zip(passages, passage_scores, strict=True),
                                  key=lambda item: item[1], reverse=True)
+        # Shortlist individual manual paragraphs before asking the small model
+        # to choose. A highly ranked chapter can include unrelated operations.
+        if getattr(self.llm, "select_manual_blocks", False) is True and all(
+            getattr(doc, "source_type", None) == ONEC_SOURCE for doc in bounded_sources.values()
+        ):
+            from src.ai.evidence import split_evidence_blocks
+
+            blocks = split_evidence_blocks(
+                [p for p, _ in ranked_passages[:8]], preserve_procedures=True
+            )[:64]
+            if len(blocks) > 1:
+                block_scores = await self._rerank(queries, [b.ranking_text for b in blocks])
+                ranked_passages = sorted(zip(blocks, block_scores, strict=True),
+                                         key=lambda item: item[1], reverse=True)
         context = serialize_evidence([p for p, _ in ranked_passages[:8]])
 
         logger.info("RAG evidence | passages=%s | duration=%.2fs", len(passages), perf_counter() - started)
@@ -271,6 +292,28 @@ class RAGService(BaseService):
             sources=sources,
             confidence=confidence,
             used_chunks=used_chunks,
+        )
+
+    async def _manual_introduction(self, heading):
+        repository = getattr(self.db, "documents", None)
+        if not hasattr(repository, "manual_section"):
+            return None
+        doc = await repository.manual_section(heading)
+        if not doc:
+            return None
+        excerpt = introduction(doc.content)
+        if not excerpt:
+            return None
+        chunks = await self.db.document_chunks.get_by_document_id(doc.id)
+        matching = [c for c in chunks if c.content.strip()[:50] in excerpt]
+        if not matching:
+            return None
+        answer, illustrations = illustrate_answer(excerpt, [doc])
+        return RAGResultSchema(
+            status=RAGStatus.ANSWERED, answer=answer, illustrations=illustrations,
+            sources=[SourceSchema(document_id=doc.id, chunk_id=matching[0].id,
+                                  title=doc.title, url=doc.source_url, score=1.0)],
+            used_chunks=[RAGChunkSourceSchema(chunk_id=c.id, score=1.0) for c in matching],
         )
 
     async def _retrieve(self, queries: tuple[str, ...], candidate_k: int, lexical_k: int):
