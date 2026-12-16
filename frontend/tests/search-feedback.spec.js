@@ -115,3 +115,95 @@ test("admin reads negative answers, downloads the selected period and searches a
   await page.getByLabel("Показать").selectOption("archived");
   await expect(page.getByText("Архив · 1С & НДС")).toBeVisible();
 });
+
+test("server history syncs new messages, deletion and empty chats without losing failed deletes", async ({ page }) => {
+  await page.clock.install();
+  let rows = [{ id: "first", title: "Склад", preview: "Старый ответ", last_message_id: "before" }];
+  let creates = 0;
+  let failed = true;
+  await mockSession(page, "user", ({ req, path, route }) => {
+    if (path === "/conversations" && req.method() === "GET") return route.fulfill({ json: rows });
+    if (path === "/conversations" && req.method() === "POST") {
+      creates++;
+      rows = [{ id: "empty", title: "Новый диалог", last_message_id: null }, ...rows];
+      return route.fulfill({ json: rows[0] });
+    }
+    if (path === "/conversations/first/messages") {
+      const item = rows.find(({ id }) => id === "first");
+      return route.fulfill({ json: [{ id: item.last_message_id, role: "assistant", content: item.preview }] });
+    }
+    if (path === "/conversations/empty" && req.method() === "DELETE") {
+      if (failed) return route.fulfill({ status: 503 });
+      rows = rows.filter(({ id }) => id !== "empty");
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await expect(page.locator(".chat-thread")).toContainText("Старый ответ");
+  rows[0] = { ...rows[0], preview: "Ответ со второго устройства", last_message_id: "after" };
+  await page.clock.fastForward(11000);
+  await expect(page.locator(".chat-thread")).toContainText("Ответ со второго устройства");
+  await page.getByTitle("Новый диалог", { exact: true }).click();
+  await expect(page.locator(".conversation-entry")).toHaveCount(2);
+  await page.getByTitle("Новый диалог", { exact: true }).click();
+  expect(creates).toBe(1);
+  page.on("dialog", (dialog) => dialog.accept());
+  const remove = page.getByLabel("Удалить диалог «Новый диалог»");
+  await remove.click();
+  await expect(page.getByRole("alert")).toContainText("Не удалось удалить");
+  await expect(remove).toBeVisible();
+  failed = false;
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await expect(page.locator(".chat-thread")).toContainText("Ответ со второго устройства");
+  rows = [];
+  await page.clock.fastForward(11000);
+  await expect(page.locator(".conversation-entry")).toHaveCount(0);
+  await expect(page.locator(".chat-thread")).not.toContainText("Ответ со второго устройства");
+});
+
+test("only viewed replies are marked as read across reloads", async ({ page }) => {
+  const ticket = { id: "ticket", work_status: "resolved", question: "Вопрос", resolution: "Решение" };
+  await mockSession(page, "user", ({ route, path }) =>
+    route.fulfill({ json: path.endsWith("my-escalations") ? [ticket] : [] }));
+  await expect(page.locator(".reply-notice")).toBeVisible();
+  await page.reload();
+  await page.getByText("Посмотреть ответ").click();
+  await expect(page.locator(".ticket-answer")).toContainText("Решение");
+  await expect(page.locator(".ticket-answer[data-unread]")).toHaveCount(0);
+  await page.getByLabel("Закрыть", { exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Мои заявки" })).toContainText("1");
+  await expect(page.locator(".reply-notice")).toHaveCount(0);
+});
+
+test("mobile admin can reach navigation and logout, and dismiss a spam topic", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 780 });
+  let dismissed = false;
+  await mockSession(page, "admin", ({ route, req, path }) => {
+    if (path.endsWith("/unanswered-clusters")) {
+      const items = dismissed ? [] : [{ cluster_key: "spam", question: "Рекламная рассылка", unique_users_count: 1, total_attempts: 2 }];
+      return route.fulfill({ json: { items, total: items.length } });
+    }
+    if (path.endsWith("/dismiss")) {
+      expect(req.postDataJSON()).toEqual({ cluster_key: "spam" });
+      dismissed = true;
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: { items: [], total: 0, overview: {} } });
+  });
+  const logout = page.getByRole("button", { name: "Выйти" });
+  await expect(logout).toBeInViewport();
+  const nav = page.getByRole("navigation");
+  const logoutBox = await logout.boundingBox();
+  expect(logoutBox.y + logoutBox.height).toBeLessThanOrEqual((await nav.boundingBox()).y);
+  await nav.getByText("Без ответа").click();
+  await page.getByText("Рекламная рассылка", { exact: true }).click();
+  await page.getByText("Отклонить как спам", { exact: false }).click();
+  await page.getByRole("button", { name: "Подтвердить" }).click();
+  await expect(page.getByText("Вопросов без ответа пока нет")).toBeVisible();
+  await nav.getByText("Пользователи").click();
+  await expect(logout).toBeInViewport();
+  await logout.click();
+  await expect(page.locator(".auth-card")).toBeVisible();
+});

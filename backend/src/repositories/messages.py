@@ -44,7 +44,10 @@ class MessageRepository(BaseRepository):
                 excerpt.label("excerpt"),
             )
             .join(ConversationORM, ConversationORM.id == self.model.conversation_id)
-            .where(scope, position > 0)
+            .where(
+                scope, position > 0,
+                ConversationORM.support_state["_chat_deleted"].as_boolean().is_not(True),
+            )
             .order_by(self.model.created_at.desc(), self.model.id)
             .offset(search.offset)
             .limit(search.limit + 1)
@@ -70,13 +73,17 @@ class MessageRepository(BaseRepository):
         )
         return (await self._execute(query)).scalar_one_or_none() is not None
 
-    async def get_illustration_context(self, message_id: UUID, filename: str) -> tuple[int | None, bool] | None:
+    async def get_illustration_context(self, message_id: UUID, filename: str) -> tuple[int | None, bool, bool] | None:
         """Владелец и наличие заявки только для иллюстрации из сохранённого ответа."""
         has_ticket = select(EscalationORM.id).where(
             EscalationORM.conversation_id == self.model.conversation_id
         ).exists()
         query = (
-            select(ConversationORM.support_state["_chat_owner"].as_integer(), has_ticket)
+            select(
+                ConversationORM.support_state["_chat_owner"].as_integer(),
+                has_ticket,
+                ConversationORM.support_state["_chat_deleted"].as_boolean().is_(True),
+            )
             .select_from(self.model)
             .join(ConversationORM, self.model.conversation_id == ConversationORM.id)
             .where(
@@ -86,7 +93,7 @@ class MessageRepository(BaseRepository):
             )
         )
         row = (await self._execute(query)).one_or_none()
-        return (row[0], row[1]) if row is not None else None
+        return tuple(row) if row is not None else None
 
     async def get_messages_by_conversation_id(self, conversation_id: UUID):
         query = (
@@ -127,7 +134,7 @@ class MessageRepository(BaseRepository):
             "offset": offset,
         }
 
-    def _answer_question(self):
+    def _answer_question(self, fallback="Вопрос в истории диалога"):
         previous = aliased(self.model)
         prior_question = (
             select(previous.content)
@@ -144,12 +151,15 @@ class MessageRepository(BaseRepository):
         return func.coalesce(
             self.model.response_meta["question"].astext,
             prior_question,
-            "Вопрос в истории диалога",
+            fallback,
         )
 
     async def get_unanswered(self, limit=50, offset=0):
-        condition = (self.model.role == "assistant") & (
-            self.model.response_meta["status"].astext == "not_found"
+        condition = (
+            (self.model.role == Role.assistant)
+            & (self.model.response_meta["status"].astext == "not_found")
+            & self._is_question(self._answer_question(""))
+            & self.model.response_meta["resolved_document_id"].astext.is_distinct_from("dismissed")
         )
         total = (
             await self._execute(
@@ -205,14 +215,24 @@ class MessageRepository(BaseRepository):
         )
         return (await self._execute(query)).mappings().all()
 
+    @staticmethod
+    def _is_question(value):
+        text = func.btrim(value)
+        # Do not hide short but meaningful ERP terms along with test input.
+        return text.op("~")("[А-Яа-яЁёA-Za-z]") & (
+            (func.length(text) >= 4)
+            | func.lower(text).in_(["1с", "1c", "erp", "ндс", "инн", "упд", "эдо", "ип"])
+        )
+
     def _open_clusters_base(self):
-        raw_q = func.coalesce(self.model.response_meta["question"].astext, "Вопрос в диалоге")
+        raw_q = self._answer_question("")
         norm_q = func.lower(func.trim(raw_q))
                 
         conditions = (
             self.model.role == Role.assistant,
             self.model.response_meta["status"].astext == "not_found",
-            self.model.response_meta["resolved_document_id"].astext.is_(None)
+            self.model.response_meta["resolved_document_id"].astext.is_(None),
+            self._is_question(raw_q),
         )
 
         return raw_q, norm_q, conditions
@@ -271,7 +291,7 @@ class MessageRepository(BaseRepository):
                 "answer_rate": answer_rate,
                 "open_clusters_count": open_clusters_count }
 
-    async def mark_cluster_resolved(self, cluster_key: str, document_id: UUID):
+    async def mark_cluster_resolved(self, cluster_key: str, document_id: UUID | None):
         
         try:
             message_ids = [
@@ -292,16 +312,17 @@ class MessageRepository(BaseRepository):
             stmt = update(self.model).where(
                 self.model.role == Role.assistant, 
                 self.model.response_meta["status"].astext == "not_found",
-                func.lower(func.trim(self.model.response_meta["question"].astext)) == cluster_key.strip().lower()
+                func.lower(func.trim(self._answer_question(""))) == cluster_key.strip().lower()
             )
         
-        stmt = stmt.values(
-            response_meta = self.model.response_meta.op("||")(
-                {"resolved_document_id": str(document_id)}
+        stmt = stmt.where(
+            self.model.response_meta["resolved_document_id"].astext.is_(None)
+        ).values(
+            response_meta=self.model.response_meta.op("||")(
+                {"resolved_document_id": str(document_id) if document_id else "dismissed"}
             )
         )
-
-        await self._execute(stmt)
+        return (await self._execute(stmt)).rowcount
 
     async def get_raw_unanswered(self) -> list[dict]:
         raw_q, _, conditions = self._open_clusters_base()

@@ -57,7 +57,9 @@ async def test_off_topic_stops_before_search_and_ticket(question, outputs, monke
     model = model_with_outputs(*outputs)
     search = SimpleNamespace(search=AsyncMock())
     db = SimpleNamespace(
-        conversations=SimpleNamespace(get_state=AsyncMock(return_value={})),
+        conversations=SimpleNamespace(
+            get_state=AsyncMock(return_value={}), rename_if_default=AsyncMock(),
+        ),
         messages=SimpleNamespace(
             get_messages_by_conversation_id=AsyncMock(return_value=[]),
             add=AsyncMock(return_value=SimpleNamespace(id=uuid4())),
@@ -66,7 +68,9 @@ async def test_off_topic_stops_before_search_and_ticket(question, outputs, monke
     )
     tickets = SimpleNamespace(escalate=AsyncMock())
     chat = ChatService(db, RAGService(db, search, model, None), tickets)
-    response = await chat.send_message(ChatRequest(conversation_id=uuid4(), message=question))
+    cid = uuid4()
+    response = await chat.send_message(ChatRequest(conversation_id=cid, message=question))
+    db.conversations.rename_if_default.assert_awaited_once_with(cid, question)
     assert response.status == ChatStatus.OFF_TOPIC
     assert model._generate_text.call_count == len(outputs)
     search.search.assert_not_awaited()

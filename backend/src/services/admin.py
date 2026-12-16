@@ -14,7 +14,7 @@ from src.services.base import BaseService
 from src.ai.ingestion.base import KnowledgeSource
 from src.schemas.documents import DocumentAddSchema
 from src.schemas.admin import DocumentImport
-from src.schemas.admin import UnansweredResolveRequest
+from src.schemas.admin import UnansweredDismissRequest, UnansweredResolveRequest
 from src.exceptions import (
     NoResultFoundException,
     ObjectAlreadyExistsException,
@@ -485,6 +485,15 @@ class AdminService(BaseService):
             search_new = await self.db.escalations.count_new()
             return {"search_new": search_new, "diag_open": 0, "total_open": search_new}
         except DatabaseException as error:
+            raise AdminStorageException from error
+
+    async def dismiss_unanswered_cluster(self, data: UnansweredDismissRequest):
+        try:
+            if not await self.db.messages.mark_cluster_resolved(data.cluster_key, None):
+                raise AdminConflictException
+            await self.db.commit()
+        except DatabaseException as error:
+            await self.db.rollback()
             raise AdminStorageException from error
 
     async def resolve_unanswered_cluster(self, data: UnansweredResolveRequest):

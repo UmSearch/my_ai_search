@@ -123,6 +123,10 @@ export default function Sidebar({
   onSelectConversation,
 
   onNewConversation,
+  onDeleteConversation,
+  deletingId,
+  deleteError,
+  sendingByConversation,
 
   onOpenAbout,
 
@@ -190,6 +194,7 @@ export default function Sidebar({
 
       <input className="history-search" type="search" maxLength={200} aria-label="Поиск по диалогам"
         placeholder="Поиск по диалогам" value={search} onChange={(event) => setSearch(event.target.value)} />
+      {deleteError && <p className="history-status" role="alert">{deleteError}</p>}
       <div className="conversation-list">
         {query ? (
           <HistoryResults key={query} query={query} user={user} conversations={conversations}
@@ -197,21 +202,28 @@ export default function Sidebar({
         ) : conversations.map((conversation) => {
           const active = conversation.id === activeConversationId;
           return (
-            <button
-              key={conversation.id}
-              type="button"
-              className={["conversation-item", active ? "is-active" : ""].join(" ")}
-              onClick={() => onSelectConversation(conversation.id)}
-            >
-              <span className="conversation-item__marker" />
-              <div className="conversation-item__body">
-                <div className="conversation-item__top">
-                  <strong>{conversation.title}</strong>
-                  <span>{formatRelativeTime(conversation.updated_at)}</span>
+            <div className="conversation-entry" key={conversation.id}>
+              <button
+                type="button"
+                className={["conversation-item", active ? "is-active" : ""].join(" ")}
+                onClick={() => onSelectConversation(conversation.id)}
+              >
+                <span className="conversation-item__marker" />
+                <div className="conversation-item__body">
+                  <div className="conversation-item__top">
+                    <strong>{conversation.title}</strong>
+                    <span>{formatRelativeTime(conversation.updated_at)}</span>
+                  </div>
+                  <p>{conversation.preview || "Новый диалог"}</p>
                 </div>
-                <p>{conversation.preview || "Новый диалог"}</p>
-              </div>
-            </button>
+              </button>
+              <button type="button" className="conversation-item__delete"
+                title="Удалить диалог" aria-label={`Удалить диалог «${conversation.title}»`}
+                disabled={!!deletingId || sendingByConversation[conversation.id]}
+                onClick={() => onDeleteConversation(conversation)}>
+                {deletingId === conversation.id ? "…" : "×"}
+              </button>
+            </div>
           );
         })}
       </div>

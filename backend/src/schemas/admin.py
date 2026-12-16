@@ -127,6 +127,10 @@ class AnalyticsOverviewSchema(BaseModel):
     answer_rate: float = Field(ge=0.0, le=100.0, description="Доля успешных ответов системы в процентах (от 0 до 100)")
     open_clusters_count: int = Field(ge=0, description="Количество уникальных неотвеченных тем, ожидающих добавления в базу знаний") 
 
+class UnansweredDismissRequest(AdminInput):
+    cluster_key: str = Field(min_length=1, pattern=r"\S")
+
+
 class UnansweredResolveRequest(AdminInput):
     cluster_key: str = Field(description="Ключ закрываемого кластера неотвеченных вопросов")
     title: str = Field(min_length=1, max_length=512, pattern=r"\S", description="Заголовок новой статьи в базе знаний")

@@ -45,6 +45,8 @@ class ChatService(BaseService):
                 if meta.get("question") != data.message or meta.get("choice_id") != data.choice_id:
                     raise ChatRequestConflictException
                 return ChatResponse.model_validate({**meta["reply"], "message_id": entry.id})
+        if not history:
+            await self.db.conversations.rename_if_default(data.conversation_id, data.message)
         state = stored.get("diagnosis", {})
         active = state and state.get("_phase") not in {"resolved", "cancelled", "ticket_created"}
         if settings.ENABLE_DIAGNOSTICS and (

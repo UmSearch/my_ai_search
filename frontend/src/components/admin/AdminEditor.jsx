@@ -59,6 +59,11 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
     locked.current = true; setBusy(true); setError("");
     try {
       const id = record?.id;
+      if (action === "dismiss") {
+        await adminRequest("analytics/unanswered/dismiss", { method: "POST", data: { cluster_key: record.cluster_key } });
+        onSaved("Тема убрана из списка вопросов без ответа.");
+        return;
+      }
       if (["archive", "restore", "refresh", "reindex"].includes(action)) 
         await adminRequest(`documents/${id}/${action}`, { method: "POST" });
       else if (action === "retry-notification") 
@@ -101,6 +106,7 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
   const archived = section === "documents" && record?.is_archived;
   const canSave = !viewing && !archived && !(self && section === "users") && (!editing || !!dirty);
   const titles = { 
+    dismiss: "Отклонить тему как спам или вопрос не по теме?",
     archive: "Убрать документ из поиска?", 
     restore: "Вернуть документ в поиск?", 
     refresh: "Заменить текст версией из источника?", 
@@ -122,6 +128,9 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
             {field("title", "Заголовок статьи в базе знаний", { maxLength: 512 })}
             {field("source_url", "Ссылка на источник", { type: "url", maxLength: 2048 })}
             {field("content", "Текст ответа для сотрудников", { multiline: true, maxLength: 300000, placeholder: "Напишите подробную инструкцию, которая решит этот вопрос..." })}
+            <button type="button" className="ad-button" onClick={() => setConfirmation("dismiss")}>
+              Отклонить как спам или вопрос не по теме
+            </button>
           </> : importing ? field("url", "Ссылка на статью базы знаний", { type: "url", placeholder: "https://dreamkas.ru…", maxLength: 2048 }) : section === "documents" ? <>
             {field("title", "Название", { maxLength: 512 })}
             {editing ? <div className="ad-document-meta"><SafeLink url={record.source_url} /></div> : field("source_url", "Ссылка на источник", { type: "url", maxLength: 2048 })}
@@ -188,7 +197,7 @@ export default function AdminEditor({ section, editor, user, onBusy, onClose, on
           )}
         </div>}
         </>}
-        {confirmation && <div className="ad-confirm" role="alert"><h3>{titles[confirmation]}</h3><p>{confirmation === "archive" ? "Старые ответы и их источники сохранятся. Документ можно вернуть в поиск." : confirmation === "refresh" ? "Ручные правки будут заменены текстом из Confluence." : confirmation === "block" ? "Пользователь не сможет войти. Его текущие сессии перестанут действовать." : confirmation === "unblock" ? "Пользователь сможет войти заново со своим паролем." : "Подготовка документа к поиску может занять некоторое время."}</p><div className="ad-action-line"><button className="ad-button ad-primary" disabled={busy} onClick={() => perform(confirmation)}>Подтвердить</button><button className="ad-button" disabled={busy} onClick={() => setConfirmation(null)}>Отмена</button></div></div>}
+        {confirmation && <div className="ad-confirm" role="alert"><h3>{titles[confirmation]}</h3><p>{confirmation === "dismiss" ? "Тема исчезнет из списка без ответа. Статья и черновик ответа не сохранятся." : confirmation === "archive" ? "Старые ответы и их источники сохранятся. Документ можно вернуть в поиск." : confirmation === "refresh" ? "Ручные правки будут заменены текстом из Confluence." : confirmation === "block" ? "Пользователь не сможет войти. Его текущие сессии перестанут действовать." : confirmation === "unblock" ? "Пользователь сможет войти заново со своим паролем." : "Подготовка документа к поиску может занять некоторое время."}</p><div className="ad-action-line"><button className="ad-button ad-primary" disabled={busy} onClick={() => perform(confirmation)}>Подтвердить</button><button className="ad-button" disabled={busy} onClick={() => setConfirmation(null)}>Отмена</button></div></div>}
       </>}
     </div>
     <footer className="ad-dialog-footer">{busy ? <span className="ad-working" role="status"><span className="ad-spinner" />{section === "documents" ? "Обрабатываем документ…" : "Сохраняем…"}</span> : <><button className="ad-button" onClick={close}>Закрыть</button>{!loading && (!editing || original) && !confirmation && canSave && <button className="ad-button ad-primary" form="ad-record-form" type="submit">{importing ? "Добавить" : "Сохранить"}</button>}</>}</footer>

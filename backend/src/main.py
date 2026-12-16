@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 
-sys.path.append(str(Path(__file__).parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.api.v1.router import router as main_router
 from src.core.logging import setup_logging
@@ -20,7 +20,6 @@ from src.middleware.logging import RequestLoggingMiddleware
 from src.exceptions import BaseHTTPException
 from src.config import settings
 from src.middleware.ai_capacity import AICapacityMiddleware
-logging.basicConfig(level=logging.INFO)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -104,4 +103,4 @@ if settings.ENABLE_DOCS:
 
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host='0.0.0.0', reload=True)
+    uvicorn.run("src.main:app", host=settings.BIND_ADDRESS, reload=True)

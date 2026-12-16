@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Literal
 from sqlalchemy import URL
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -10,11 +10,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 class Settings(BaseSettings):
     # DB
-    DB_NAME: str
-    DB_HOST: str
-    DB_PORT: int
-    DB_USER: str
-    DB_PASS: str
+    DB_NAME: str = Field(validation_alias=AliasChoices("DB_NAME", "LAVR_DB_NAME"))
+    DB_HOST: str = "127.0.0.1"
+    DB_PORT: int = Field(5432, validation_alias=AliasChoices("DB_PORT", "DB_PORT_EXTERNAL"))
+    DB_USER: str = Field(validation_alias=AliasChoices("DB_USER", "POSTGRES_USER"))
+    DB_PASS: str = Field(validation_alias=AliasChoices("DB_PASS", "POSTGRES_PASSWORD"))
     # SMTP
     SMTP_HOST: str = ""
     SMTP_PORT: int = 465
@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     VK_API_VERSION: str = "5.199"
     VK_GROUP_ID: int = 0
     # OTHER
-    MODE: Literal["test", "local", "dev", "prod"]
+    MODE: Literal["test", "local", "dev", "prod"] = "local"
     ENABLE_DOCS: bool = False
     ENABLE_DIAGNOSTICS: bool = False
     DEMO_ROLE_REGISTRATION: bool = False
@@ -45,7 +45,11 @@ class Settings(BaseSettings):
         "http://localhost:18081",
         "http://localhost:5173",
     ]
-    model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(BASE_DIR.parent / ".env", BASE_DIR / ".env"),
+        env_file_encoding="utf-8-sig",
+        extra="ignore",
+    )
 
     @property
     def DB_URL(self) -> URL:

@@ -31,13 +31,23 @@ class ConversationService(BaseService):
         except NoResultFoundException as error:
             raise NoConversationFoundException from error
         owner = state.get("_chat_owner")
-        if owner is not None and (user is None or user.id != owner):
+        if state.get("_chat_deleted") or (owner is not None and (user is None or user.id != owner)):
             raise NoConversationFoundException
         return state
 
     async def get_messages(self, conversation_id: UUID, user=None) -> list[MessageSchema]:
         await self.accessible_state(conversation_id, user)
         return await self.db.messages.get_messages_by_conversation_id(conversation_id)
+
+    async def list_conversations(self, user):
+        return await self.db.conversations.get_by_owner(user.id)
+
+    async def delete_conversation(self, conversation_id, user):
+        state = await self.accessible_state(conversation_id, user, for_update=True)
+        if state.get("_chat_owner") != (user.id if user else None):
+            raise NoConversationFoundException
+        await self.db.conversations.remove_from_history(conversation_id, state)
+        await self.db.commit()
 
     async def search_history(self, search, user):
         return await self.db.messages.search_history(search, user.id if user else None)
@@ -59,12 +69,12 @@ class ConversationService(BaseService):
             raise IllustrationStorageException from error
         if context is None:
             raise IllustrationNotFoundException
-        owner, has_ticket = context
+        owner, has_ticket, deleted = context
         if user and user.role is UserRole.it:
             allowed = has_ticket
         elif user and user.role is UserRole.admin:
             allowed = True
         else:
-            allowed = owner is None or (user is not None and user.id == owner)
+            allowed = not deleted and (owner is None or (user is not None and user.id == owner))
         if not allowed:
             raise IllustrationNotFoundException

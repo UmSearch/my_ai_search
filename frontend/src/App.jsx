@@ -1,6 +1,7 @@
 import { knowledgeSpace } from "./knowledge";
 import {
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -12,6 +13,8 @@ import MyTickets, { useMyTickets } from "./components/MyTickets";
 import {
   createConversation as createConversationRequest,
   getMessageHistory,
+  getConversations,
+  deleteConversation,
   rateAnswer,
   sendMessage as sendMessageRequest,
 } from "./api/client";
@@ -32,6 +35,14 @@ function loadJson(key, fallback) {
 }
 
 
+function saveJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // A full browser cache should not prevent access to server history.
+  }
+}
+
 function trimText(text, maxLength) {
   if (!text) {
     return "";
@@ -45,7 +56,7 @@ function trimText(text, maxLength) {
 
 function buildConversationTitle(text) {
   return (
-    trimText(text, 34) ||
+    trimText(text.replace(/\s+/g, " ").trim(), 60) ||
     "Новый диалог"
   );
 }
@@ -88,12 +99,11 @@ function mergeMessagesWithMeta(
 
 export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }) {
   const [ticketsOpen, setTicketsOpen] = useState(false);
-  const { tickets, ticketsError, hasNewReply, refreshTickets, markRepliesSeen } = useMyTickets(user);
+  const { tickets, ticketsError, unread, refreshTickets, markRepliesSeen } = useMyTickets(user);
 
   function openTickets() {
     setMobilePanel(null);
     setTicketsOpen(true);
-    markRepliesSeen();
     refreshTickets();
   }
 
@@ -140,6 +150,9 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
   const historyVersions = useRef({});
   const outgoingRequests = useRef({});
   const creatingRef = useRef(false);
+  const historyRevision = useRef(0);
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
   const messageMetaRef = useRef(messageMetaStore);
   messageMetaRef.current = messageMetaStore;
 
@@ -231,34 +244,16 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
   ] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem(
-      CONVERSATIONS_STORAGE_KEY,
-      JSON.stringify(
-        conversations
-      )
-    );
-  }, [conversations]);
-
+    saveJson(CONVERSATIONS_STORAGE_KEY, conversations);
+  }, [conversations, CONVERSATIONS_STORAGE_KEY]);
 
   useEffect(() => {
-    localStorage.setItem(
-      META_STORAGE_KEY,
-      JSON.stringify(
-        messageMetaStore
-      )
-    );
-  }, [messageMetaStore]);
-
+    saveJson(META_STORAGE_KEY, messageMetaStore);
+  }, [messageMetaStore, META_STORAGE_KEY]);
 
   useEffect(() => {
-    localStorage.setItem(
-      ACTIVE_CONVERSATION_STORAGE_KEY,
-      JSON.stringify(
-        activeConversationId
-      )
-    );
-  }, [activeConversationId]);
-
+    saveJson(ACTIVE_CONVERSATION_STORAGE_KEY, activeConversationId);
+  }, [activeConversationId, ACTIVE_CONVERSATION_STORAGE_KEY]);
 
   useEffect(() => {
     if (
@@ -285,6 +280,93 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
     );
   }, [activeConversationId]);
 
+  function forgetConversations(ids) {
+    const withoutRemoved = (items) => {
+      const next = { ...items };
+      ids.forEach((id) => {
+        delete next[id];
+      });
+      return next;
+    };
+    ids.forEach((id) => {
+      historyVersions.current[id] = (historyVersions.current[id] || 0) + 1;
+      delete outgoingRequests.current[id];
+    });
+    setMessagesByConversation(withoutRemoved);
+    setMessageMetaStore(withoutRemoved);
+    setLoadingByConversation(withoutRemoved);
+    setActiveConversationId((current) => ids.includes(current) ? null : current);
+    setSearchMatch((current) => ids.includes(current?.conversation_id) ? null : current);
+  }
+
+  const applyHistory = useEffectEvent((rows) => {
+    const ids = new Set(rows.map((item) => item.id));
+    const removed = conversations.filter((item) => !ids.has(item.id)).map((item) => item.id);
+    if (removed.length) forgetConversations(removed);
+    const next = rows.map((item) => ({
+      ...item, empty: !item.last_message_id, preview: item.preview || "Задайте первый вопрос",
+    }));
+    if (JSON.stringify(conversations) !== JSON.stringify(next)) setConversations(next);
+
+    const current = rows.find((item) => item.id === activeConversationId);
+    if (current?.last_message_id && !loadingMessages && !outgoingRequests.current[current.id]
+        && messages.at(-1)?.id !== current.last_message_id) {
+      loadConversationMessages(current.id);
+    }
+  });
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const controller = new AbortController();
+    let timer;
+    async function sync() {
+      const revision = historyRevision.current;
+      try {
+        const rows = await getConversations(controller.signal);
+        // Ignore a stale poll if a new chat, send or deletion raced with it.
+        if (!controller.signal.aborted && revision === historyRevision.current
+            && !pendingRef.current.size && Array.isArray(rows)) applyHistory(rows);
+      } catch {
+        // Keep the local list available until the next successful poll.
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(sync, 10000);
+      }
+    }
+    sync();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [user?.id]);
+
+  async function handleDeleteConversation(item) {
+    if (deletingId || pendingRef.current.has(item.id)) return;
+    if (!window.confirm(`Удалить «${item.title}» из истории? Переписка по заявкам сохранится для специалистов.`)) return;
+    setDeletingId(item.id);
+    setDeleteError("");
+    try {
+      await deleteConversation(item.id);
+    } catch (error) {
+      if (error.status !== 404) {
+        setDeleteError("Не удалось удалить диалог. Попробуйте ещё раз.");
+        return;
+      }
+    } finally {
+      setDeletingId(null);
+    }
+    historyRevision.current++;
+    setConversations((current) => current.filter((row) => row.id !== item.id));
+    forgetConversations([item.id]);
+  }
+
+  function startConversation() {
+    setMobilePanel(null);
+    const empty = conversations.find((item) =>
+      item.id !== deletingId && !pendingRef.current.has(item.id) &&
+      (item.empty || (item.id === activeConversationId && !loadingMessages &&
+        messagesByConversation[item.id]?.length === 0 && item.preview === "Задайте первый вопрос"))
+    );
+    if (empty) selectConversation(empty.id);
+    else createConversation();
+  }
+
   async function handleVote(message, helpful) {
     const { id, conversation_id: conversationId } = message;
     const status = (value) => setVotes((current) => ({ ...current, [id]: value }));
@@ -310,7 +392,8 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
     if (match && activeConversationId === id && !messages.some((m) => m.id === match.message_id)) {
       loadConversationMessages(id);
     }
-    setSearchMatch(match ? { message_id: match.message_id } : null);
+    if (match) historyRevision.current++;
+    setSearchMatch(match ? { conversation_id: id, message_id: match.message_id } : null);
     setActiveConversationId(id);
     setMobilePanel(null);
   }
@@ -322,8 +405,10 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
       const data =
         await createConversationRequest();
 
+      historyRevision.current++;
       const conversation = {
         id: data.id,
+        empty: true,
 
         created_at:
           data.created_at,
@@ -434,6 +519,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
 
               return {
                 ...conversation,
+                empty: false,
 
                 title: isNew
                   ? buildConversationTitle(
@@ -491,6 +577,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
 
     if (pendingRef.current.has(conversationId)) return;
     setSearchMatch(null);
+    historyRevision.current++;
     pendingRef.current.add(conversationId);
     historyVersions.current[conversationId] = (historyVersions.current[conversationId] || 0) + 1;
     setLoadingByConversation((current) => ({ ...current, [conversationId]: false }));
@@ -666,6 +753,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
       );
 
     } finally {
+      historyRevision.current++;
       pendingRef.current.delete(conversationId);
       setSendingByConversation((current) => ({ ...current, [conversationId]: false }));
     }
@@ -679,7 +767,9 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
           tickets={tickets}
           error={ticketsError}
           onRetry={refreshTickets}
-          onClose={() => { setTicketsOpen(false); markRepliesSeen(); }}
+          unread={unread}
+          onRead={markRepliesSeen}
+          onClose={() => setTicketsOpen(false)}
         />
       )}
       <Sidebar
@@ -708,7 +798,11 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
 
         onSelectConversation={selectConversation}
 
-        onNewConversation={() => { setMobilePanel(null); createConversation(); }}
+        onNewConversation={startConversation}
+        onDeleteConversation={handleDeleteConversation}
+        deletingId={deletingId}
+        deleteError={deleteError}
+        sendingByConversation={sendingByConversation}
 
         onOpenAbout={() => { setMobilePanel(null); setAboutOpen(true); }}
       />
@@ -728,9 +822,9 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
             </button>
           </header>
 
-          {hasNewReply && !ticketsOpen && (
+          {unread.length > 0 && !ticketsOpen && (
             <div className="reply-notice" role="status">
-              Специалист ответил на вашу заявку.
+              Новые ответы по заявкам · {unread.length}
               <button type="button" onClick={openTickets}>Посмотреть ответ</button>
             </div>
           )}
@@ -738,7 +832,7 @@ export default function App({ user, onLogin, onLogout, logoutBusy, logoutError }
           <ChatArea
             key={activeConversationId || "new"}
             messages={messages}
-            sending={sending}
+            sending={sending || (deletingId !== null && activeConversationId === deletingId)}
             loading={loadingMessages}
             onSend={handleSendMessage}
             searchMatch={searchMatch}

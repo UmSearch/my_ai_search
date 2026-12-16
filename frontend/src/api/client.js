@@ -189,6 +189,14 @@ export function createConversation() {
 }
 
 
+export function getConversations(signal) {
+  return request("/conversations", { cache: "no-store", signal })
+}
+
+export function deleteConversation(id) {
+  return request(`/conversations/${id}`, { method: "DELETE" })
+}
+
 export function getMessageHistory(conversationId) {
   return request(
     `/conversations/${conversationId}/messages`

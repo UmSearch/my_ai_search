@@ -16,6 +16,15 @@ class FakeLLM:
 
 
 class SupportAgentTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unrelated_question_does_not_open_ticket(self):
+        llm = FakeLLM({"action": "escalate"})
+        state, answer = await respond({}, [], "Расскажи анекдот", llm)
+        self.assertEqual(state, {})
+        self.assertNotIn("payload", vars(llm))
+        self.assertIn("неисправность", answer)
+        state, _ = await respond({}, [], "Касса", FakeLLM({"action": "off_topic"}))
+        self.assertEqual(state, {})
+
     async def test_history_drives_question_and_facts_persist(self):
         llm = FakeLLM(
             {

@@ -12,6 +12,12 @@ class ConversationSchema(BaseModel):
     title: str = "Новый диалог"
 
 
+class ConversationSummary(ConversationSchema):
+    updated_at: datetime
+    preview: str | None
+    last_message_id: UUID | None
+
+
 class HistorySearch(BaseModel, str_strip_whitespace=True):
     query: str = Field(min_length=1, max_length=200, pattern=r"^[^\x00]+$")
     guest_ids: list[UUID] = Field(default_factory=list, max_length=10000)

@@ -13,7 +13,10 @@ from src.ai.onec_assets import IMAGES
 from src.config import settings
 from src.main import app
 from src.schemas.rag import AnswerIllustration, RAGResultSchema, RAGStatus
+from src.models.conversations import ConversationORM
+from src.models.document_chunk import DocumentChunkORM
 from src.models.documents import DocumentORM
+from src.models.message_sources import MessageSourceORM
 from src.models.messages import MessageORM
 from tests.conftest import test_session_maker as session_maker
 from tests.fakes.rag import AnsweredFakeRAGService, NotFoundFakeRAGService
@@ -281,3 +284,92 @@ async def test_document_title_search_before_pagination(local_demo):
         finally:
             await session.execute(delete(DocumentORM).where(DocumentORM.id.in_([d.id for d in docs])))
             await session.commit()
+
+
+async def test_history_sync_and_ticket_retention(local_demo):
+    client = local_demo
+    base = "/api/v1/conversations"
+    assert (await client.get(base)).status_code == 401
+    await sign_up(client, "user")
+    owner = dict(client.cookies)
+    cid = (await client.post(base)).json()["id"]
+    url = f"{base}/{cid}"
+    assert (await client.get(base)).json()[0]["last_message_id"] is None
+    await ask(client, cid, "Как   настроить   склады?")
+    mid = await ask(client, cid, "Дополнительный вопрос")
+    items = (await client.get(base)).json()
+    assert len(items) == 1 and items[0]["title"] == "Как настроить склады?"
+    assert items[0]["last_message_id"] == mid and items[0]["preview"]
+    tickets = (await client.get(base + "/my-escalations")).json()
+    assert tickets
+    admin = await sign_up(client, "admin")
+    assert admin["role"] == "admin" and not (await client.get(base)).json()
+    assert (await client.delete(url)).status_code == 404
+    await sign_up(client, "it")
+    staff = dict(client.cookies)
+    assert (await client.get(base)).status_code == 403
+    assert (await client.delete(url)).status_code == 403
+    client.cookies.clear()
+    assert (await client.delete(url)).status_code == 404
+    client.cookies.update(owner)
+    assert (await client.delete(url)).status_code == 204
+    assert (await client.delete(url)).status_code == 404
+    assert not (await client.get(base)).json()
+    assert (await client.get(url + "/messages")).status_code == 404
+    assert not (await client.post(base + "/search", json={"query": "склады"})).json()["items"]
+    assert (await client.get(base + "/my-escalations")).json() == tickets
+    client.cookies.clear()
+    client.cookies.update(staff)
+    history = await client.get(f"/api/v1/admin/escalations/{tickets[0]['id']}/messages")
+    assert history.json()["total"] == 4
+
+
+async def test_delete_guest_chat_with_sources(local_demo):
+    client = local_demo
+    app.dependency_overrides[get_rag_service] = AnsweredFakeRAGService
+    base = "/api/v1/conversations"
+    cid = (await client.post(base)).json()["id"]
+    mid = await ask(client, cid, "Документы")
+    doc = DocumentORM(title="Тест", source_type="manual", source_url=f"https://example.org/{uuid4()}",
+                      content="Тест", checksum=uuid4().hex)
+    async with session_maker() as session:
+        session.add(doc)
+        await session.flush()
+        chunk = DocumentChunkORM(document_id=doc.id, chunk_index=0, content="Тест", embedding=[0.1] * 1024)
+        session.add(chunk)
+        await session.flush()
+        source = MessageSourceORM(message_id=mid, chunk_id=chunk.id, relevance_score=0.9)
+        session.add(source)
+        await session.commit()
+        try:
+            assert (await client.delete(f"{base}/{cid}")).status_code == 204
+            assert await session.get(ConversationORM, cid) is None
+            assert await session.get(MessageORM, mid) is None
+            assert await session.get(MessageSourceORM, source.id, populate_existing=True) is None
+            assert await session.get(DocumentChunkORM, chunk.id, populate_existing=True)
+        finally:
+            await session.execute(delete(MessageSourceORM).where(MessageSourceORM.chunk_id == chunk.id))
+            await session.delete(chunk)
+            await session.flush()
+            await session.delete(doc)
+            await session.commit()
+
+
+async def test_gap_spam_filter_and_dismissal(local_demo):
+    client = local_demo
+    cid = (await client.post("/api/v1/conversations")).json()["id"]
+    for q in ("!!", "123456", "аб", "Как списать товар?", "НДС"):
+        await ask(client, cid, q)
+    base = "/api/v1/admin/analytics"
+    dismiss = base + "/unanswered/dismiss"
+    body = {"cluster_key": "как списать товар?"}
+    await sign_up(client, "it")
+    assert (await client.post(dismiss, json=body)).status_code == 403
+    await sign_up(client, "admin")
+    clusters = (await client.get(base + "/unanswered-clusters")).json()
+    assert {r["question"] for r in clusters["items"]} == {"Как списать товар?", "НДС"}
+    assert (await client.post(dismiss, json=body)).status_code == 204
+    assert (await client.post(dismiss, json=body)).status_code == 409
+    assert (await client.get(base + "/overview")).json()["open_clusters_count"] == 1
+    assert (await client.get("/api/v1/admin/unanswered")).json()["total"] == 1
+    assert (await client.get(base + "/dashboard")).json()["top_gaps"][0]["question"] == "НДС"
