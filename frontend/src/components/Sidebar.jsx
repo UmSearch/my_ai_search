@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { searchHistory } from "../api/client";
 import { ROLE_LABELS } from "./AuthScreen";
 
 function formatRelativeTime(
@@ -41,6 +43,68 @@ function formatRelativeTime(
 }
 
 
+const SEARCH_PAGE_SIZE = 25;
+
+function HistoryResults({ query, conversations, user, onSelect }) {
+  const [result, setResult] = useState(null);
+  const [offset, setOffset] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setResult(null);
+    setError(false);
+    const timer = setTimeout(async () => {
+      try {
+        const ids = user ? [] : conversations.map((item) => item.id);
+        const page = await searchHistory(query, ids, offset, SEARCH_PAGE_SIZE, controller.signal);
+        if (!controller.signal.aborted) setResult(page);
+      } catch {
+        if (!controller.signal.aborted) setError(true);
+      }
+    }, 280);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [query, conversations, user, offset, retry]);
+
+  if (error) return (
+    <div className="history-status" role="alert">
+      Не удалось выполнить поиск. <button onClick={() => setRetry((n) => n + 1)}>Повторить</button>
+    </div>
+  );
+  if (!result) return <p className="history-status" role="status">Ищем в диалогах…</p>;
+  const titles = new Map(conversations.map((item) => [item.id, item.title]));
+  return (
+    <>
+      {!result.items.length && <p className="history-status" role="status">Совпадений нет</p>}
+      {result.items.map((item) => {
+        const start = item.excerpt.toLowerCase().indexOf(query.toLowerCase());
+        const end = start + query.length;
+        return (
+          <button key={item.message_id} type="button" className="conversation-item history-hit"
+            onClick={() => onSelect(item)}>
+            <span className="conversation-item__marker" />
+            <div className="conversation-item__body">
+              <div className="conversation-item__top">
+                <strong>{titles.get(item.conversation_id) || "Диалог"}</strong>
+                <span>{formatRelativeTime(item.created_at)}</span>
+              </div>
+              <p>{item.role === "user" ? "Вы" : "Ассистент"} · {start < 0 ? item.excerpt : (
+                <>{item.excerpt.slice(0, start)}<mark>{item.excerpt.slice(start, end)}</mark>{item.excerpt.slice(end)}</>
+              )}</p>
+            </div>
+          </button>
+        );
+      })}
+      {(offset > 0 || result.has_more) && (
+        <div className="history-status">
+          {offset > 0 && <button onClick={() => setOffset(Math.max(0, offset - SEARCH_PAGE_SIZE))}>Назад</button>}
+          {result.has_more && <button onClick={() => setOffset(offset + result.items.length)}>Далее</button>}
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function Sidebar({
   user,
   onLogin,
@@ -59,12 +123,18 @@ export default function Sidebar({
   onSelectConversation,
 
   onNewConversation,
+  onDeleteConversation,
+  deletingId,
+  deleteError,
+  sendingByConversation,
 
   onOpenAbout,
 
   onOpenTickets,
   ticketCount = 0,
 }) {
+  const [search, setSearch] = useState("");
+  const query = search.trim();
   return (
     <aside
       id="history-panel"
@@ -119,28 +189,41 @@ export default function Sidebar({
 
       <div className="sidebar-heading">
         <h2>Диалоги</h2>
-        <button type="button" className="new-chat-button" onClick={onNewConversation} title="Новый диалог">+</button>
+        <button type="button" className="new-chat-button" onClick={() => { setSearch(""); onNewConversation(); }} title="Новый диалог">+</button>
       </div>
 
+      <input className="history-search" type="search" maxLength={200} aria-label="Поиск по диалогам"
+        placeholder="Поиск по диалогам" value={search} onChange={(event) => setSearch(event.target.value)} />
+      {deleteError && <p className="history-status" role="alert">{deleteError}</p>}
       <div className="conversation-list">
-        {conversations.map((conversation) => {
+        {query ? (
+          <HistoryResults key={query} query={query} user={user} conversations={conversations}
+            onSelect={(item) => onSelectConversation(item.conversation_id, item)} />
+        ) : conversations.map((conversation) => {
           const active = conversation.id === activeConversationId;
           return (
-            <button
-              key={conversation.id}
-              type="button"
-              className={["conversation-item", active ? "is-active" : ""].join(" ")}
-              onClick={() => onSelectConversation(conversation.id)}
-            >
-              <span className="conversation-item__marker" />
-              <div className="conversation-item__body">
-                <div className="conversation-item__top">
-                  <strong>{conversation.title}</strong>
-                  <span>{formatRelativeTime(conversation.updated_at)}</span>
+            <div className="conversation-entry" key={conversation.id}>
+              <button
+                type="button"
+                className={["conversation-item", active ? "is-active" : ""].join(" ")}
+                onClick={() => onSelectConversation(conversation.id)}
+              >
+                <span className="conversation-item__marker" />
+                <div className="conversation-item__body">
+                  <div className="conversation-item__top">
+                    <strong>{conversation.title}</strong>
+                    <span>{formatRelativeTime(conversation.updated_at)}</span>
+                  </div>
+                  <p>{conversation.preview || "Новый диалог"}</p>
                 </div>
-                <p>{conversation.preview || "Новый диалог"}</p>
-              </div>
-            </button>
+              </button>
+              <button type="button" className="conversation-item__delete"
+                title="Удалить диалог" aria-label={`Удалить диалог «${conversation.title}»`}
+                disabled={!!deletingId || sendingByConversation[conversation.id]}
+                onClick={() => onDeleteConversation(conversation)}>
+                {deletingId === conversation.id ? "…" : "×"}
+              </button>
+            </div>
           );
         })}
       </div>

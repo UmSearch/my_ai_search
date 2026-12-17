@@ -43,6 +43,8 @@ class ChatService(BaseService):
                 if meta.get("question") != data.message:
                     raise ChatRequestConflictException
                 return ChatResponse.model_validate({**meta["reply"], "message_id": entry.id})
+        if not history:
+            await self.db.conversations.rename_if_default(data.conversation_id, data.message)
 
         if self.rag_service is None:
             raise AIServiceUnavailableException

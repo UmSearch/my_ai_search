@@ -101,7 +101,7 @@ class ModelBudgetTests(unittest.IsolatedAsyncioTestCase):
     async def test_timeout_is_retryable_and_does_not_create_false_not_found_ticket(self):
         db = SimpleNamespace(messages=SimpleNamespace(
             get_messages_by_conversation_id=AsyncMock(return_value=[]), add=AsyncMock(),
-        ), commit=AsyncMock())
+        ), conversations=SimpleNamespace(rename_if_default=AsyncMock()), commit=AsyncMock())
         escalation = SimpleNamespace(escalate=AsyncMock())
         service = ChatService(db, SimpleNamespace(answer=AsyncMock(side_effect=TimeoutError)), escalation)
         with patch('src.services.chat.ConversationService.accessible_state', AsyncMock(return_value={})):

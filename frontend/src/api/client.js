@@ -72,7 +72,7 @@ function getUserMessage(status, code, fallback) {
 }
 
 
-export async function request(path, options = {}) {
+export async function request(path, { asBlob = false, ...options } = {}) {
   let response
 
   try {
@@ -128,6 +128,8 @@ export async function request(path, options = {}) {
     })
   }
 
+
+  if (asBlob) return response.blob()
 
   if (response.status === 204) {
     return null
@@ -187,12 +189,44 @@ export function createConversation() {
 }
 
 
+export function getConversations(signal) {
+  return request("/conversations", { cache: "no-store", signal })
+}
+
+export function deleteConversation(id) {
+  return request(`/conversations/${id}`, { method: "DELETE" })
+}
+
 export function getMessageHistory(conversationId) {
   return request(
     `/conversations/${conversationId}/messages`
   )
 }
 
+
+export function searchHistory(query, guestIds, offset, limit, signal) {
+  return request("/conversations/search", {
+    method: "POST",
+    body: JSON.stringify({ query, guest_ids: guestIds, offset, limit }),
+    signal,
+  })
+}
+
+export function rateAnswer(conversationId, messageId, helpful) {
+  return request(`/conversations/${conversationId}/messages/${messageId}/feedback`, {
+    method: "PUT",
+    body: JSON.stringify({ helpful }),
+  })
+}
+
+export async function downloadAnalytics(days) {
+  const blob = await request(`/admin/analytics/export?days=${days}`, { asBlob: true, cache: "no-store" })
+  const link = document.createElement("a")
+  link.href = URL.createObjectURL(blob)
+  link.download = `analytics-${days}d.xlsx`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
 
 export function sendMessage(
   conversationId,

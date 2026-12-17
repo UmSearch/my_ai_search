@@ -144,6 +144,9 @@ export default function ChatArea({
   sending,
   loading,
   onSend,
+  searchMatch,
+  votes,
+  onVote,
 }) {
   const [value, setValue] = useState("");
   const [copiedMessageId, setCopiedMessageId] = useState(null);
@@ -153,15 +156,20 @@ export default function ChatArea({
 
 
   useEffect(() => {
-    if (!messagesRef.current) {
-      return;
+    if (!messagesRef.current || loading) return;
+    if (searchMatch) {
+      const target = document.getElementById(`message-${searchMatch.message_id}`);
+      if (target) {
+        target.scrollIntoView({ block: "center" });
+        return;
+      }
     }
 
     messagesRef.current.scrollTo({
       top: messagesRef.current.scrollHeight,
       behavior: "smooth",
     });
-  }, [messages, sending]);
+  }, [messages.length, sending, loading, searchMatch]);
 
 
   useEffect(() => {
@@ -311,6 +319,7 @@ export default function ChatArea({
 
                   className={[
                     "message-row",
+                    searchMatch?.message_id === message.id ? "message-row--match" : "",
 
                     user
                       ? "message-row--user"
@@ -369,6 +378,27 @@ export default function ChatArea({
                         )}
 
                         <div className="assistant-response__actions">
+                          {!error && message.role === "assistant" && message.id && (
+                            <>
+                              {[true, false].map((helpful) => {
+                                const selected = message.helpful === helpful;
+                                const label = helpful ? "Ответ полезен" : "Ответ не помог";
+                                return (
+                                  <button type="button" key={String(helpful)}
+                                    className="message-action answer-vote"
+                                    aria-label={label} aria-pressed={selected}
+                                    title={selected ? "Снять оценку" : label}
+                                    disabled={votes[message.id] === "saving"}
+                                    onClick={() => onVote(message, selected ? null : helpful)}>
+                                    {helpful ? "👍" : "👎"}
+                                  </button>
+                                );
+                              })}
+                              {votes[message.id] === "error" && (
+                                <span className="vote-error" role="alert">Оценка не сохранена. Попробуйте ещё раз.</span>
+                              )}
+                            </>
+                          )}
                           {!error && (
                             <button
                               type="button"

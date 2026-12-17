@@ -7,14 +7,14 @@ from src.exceptions import UserNotFoundException
 import math, string, hashlib, asyncio
 from sqlalchemy import text
 from uuid import uuid4
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from src.models.enums import UserRole, Status
 from src.exceptions import NotificationRetryException
 from src.services.base import BaseService
 from src.ai.ingestion.base import KnowledgeSource
 from src.schemas.documents import DocumentAddSchema
 from src.schemas.admin import DocumentImport
-from src.schemas.admin import UnansweredResolveRequest
+from src.schemas.admin import UnansweredDismissRequest, UnansweredResolveRequest
 from src.exceptions import (
     NoResultFoundException,
     ObjectAlreadyExistsException,
@@ -101,11 +101,14 @@ class AdminService(BaseService):
         except DatabaseException as error:
             raise AdminStorageException from error
 
-    async def get_escalations(self, limit=50, offset=0, work_status=None):
+    async def get_escalations(self, limit=50, offset=0, work_status=None, assigned_to=None):
+        filters = {}
+        if work_status:
+            filters["work_status"] = work_status
+        if assigned_to is not None:
+            filters["assigned_to"] = assigned_to
         try:
-            return await self.db.escalations.get_page(
-                limit, offset, **({"work_status": work_status} if work_status else {})
-            )
+            return await self.db.escalations.get_page(limit, offset, **filters)
         except DatabaseException as error:
             raise AdminStorageException from error
 
@@ -157,9 +160,9 @@ class AdminService(BaseService):
             await self.db.rollback()
             raise AdminStorageException from error
 
-    async def get_documents(self, limit=50, offset=0, archived=False):
+    async def get_documents(self, limit=50, offset=0, archived=False, q=""):
         try:
-            return await self.db.documents.get_page(limit, offset, is_archived=archived)
+            return await self.db.documents.get_page(limit, offset, q=q, is_archived=archived)
         except DatabaseException as error:
             raise AdminStorageException from error
 
@@ -484,6 +487,15 @@ class AdminService(BaseService):
         except DatabaseException as error:
             raise AdminStorageException from error
 
+    async def dismiss_unanswered_cluster(self, data: UnansweredDismissRequest):
+        try:
+            if not await self.db.messages.mark_cluster_resolved(data.cluster_key, None):
+                raise AdminConflictException
+            await self.db.commit()
+        except DatabaseException as error:
+            await self.db.rollback()
+            raise AdminStorageException from error
+
     async def resolve_unanswered_cluster(self, data: UnansweredResolveRequest):
         document = DocumentAddSchema(
             title = data.title,
@@ -503,6 +515,25 @@ class AdminService(BaseService):
             raise AdminStorageException from error 
 
     
+    async def get_feedback(self, days, limit, offset):
+        since = datetime.now(timezone.utc) - timedelta(days=days)
+        try:
+            counts = await self.db.messages.feedback_summary(since)
+            items = await self.db.messages.negative_answers(since, limit, offset)
+            return {
+                "items": items, "total": counts["negative"], "positive": counts["positive"],
+                "limit": limit, "offset": offset,
+            }
+        except DatabaseException as error:
+            raise AdminStorageException from error
+
+    async def export_analytics(self, days: int):
+        from src.services.analytics_excel import build_report
+
+        dashboard = await self.get_analytics_dashboard(days)
+        feedback = await self.get_feedback(days, limit=None, offset=0)
+        return await asyncio.to_thread(build_report, dashboard, feedback, days)
+
     async def get_analytics_dashboard(self, days: int = 30):
         try:
             data = await self.db.messages.get_analytics_dashboard(days)

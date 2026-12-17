@@ -1,9 +1,11 @@
 from uuid import UUID
 from typing import Literal
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from src.api.dependencies import AdminIdDep, StaffIdDep, AdminServiceDep
 from src.schemas.admin import (
     Page,
+    FeedbackPage,
+    UnansweredDismissRequest,
     DocumentCreate,
     DocumentPatch,
     DocumentImport,
@@ -110,9 +112,12 @@ async def get_escalations(
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0),
     work_status: Literal["new", "in_progress", "resolved", "closed"] | None = None,
+    assigned_to_me: bool = False,
 ):
     try:
-        return await service.get_escalations(limit, offset, work_status)
+        return await service.get_escalations(
+            limit, offset, work_status, assigned_to=staff_id if assigned_to_me else None
+        )
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error
 
@@ -171,9 +176,10 @@ async def get_documents(
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0),
     archived: bool = False,
+    q: str = Query("", max_length=512, pattern=r"^[^\x00]*$"),
 ):
     try:
-        return await service.get_documents(limit, offset, archived)
+        return await service.get_documents(limit, offset, archived, q.strip())
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error
 
@@ -368,22 +374,34 @@ async def get_specialists(staff_id: StaffIdDep, service: AdminServiceDep):
 async def get_unanswered_clusters(admin_id: AdminIdDep, service: AdminServiceDep, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0)):
     try:
         return await service.get_unanswered_clusters(limit, offset)
-    except AdminStorageHTTPException as error:
-        raise AdminConflictHTTPException from error
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
 
 @admin_router.get("/analytics/overview", response_model=AnalyticsOverviewSchema)
 async def get_analytics_overview(admin_id: AdminIdDep, service: AdminServiceDep, days: int = Query(30, ge=1, le=365)):
     try:
         return await service.get_analytics_overview(days)
-    except AdminStorageHTTPException as error:
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+
+@admin_router.post("/analytics/unanswered/dismiss", status_code=204)
+async def dismiss_unanswered_cluster(
+    admin_id: AdminIdDep, service: AdminServiceDep, data: UnansweredDismissRequest,
+) -> None:
+    try:
+        await service.dismiss_unanswered_cluster(data)
+    except AdminConflictException as error:
         raise AdminConflictHTTPException from error
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+
 
 @admin_router.post("/analytics/unanswered/resolve", response_model=DocumentSchema, status_code=201)
 async def resolve_unanswered_cluster(admin_id: AdminIdDep, service: AdminServiceDep, data: UnansweredResolveRequest):
     try:
         return await service.resolve_unanswered_cluster(data)
-    except AdminStorageHTTPException as error:
-        raise AdminConflictHTTPException from error
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
     except AdminConflictException as error: 
         raise AdminConflictHTTPException from error
     except DocumentIndexingException as error: 
@@ -395,6 +413,38 @@ async def get_notifications_summary(staff_id: StaffIdDep, service: AdminServiceD
         return await service.get_notifications_summary()
     except AdminStorageException as error:
         raise AdminStorageHTTPException from error
+
+@admin_router.get("/analytics/feedback", response_model=FeedbackPage)
+async def get_feedback(
+    admin_id: AdminIdDep,
+    service: AdminServiceDep,
+    days: int = Query(30, ge=1, le=365),
+    limit: int = Query(10, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    try:
+        return await service.get_feedback(days, limit, offset)
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+
+
+@admin_router.get("/analytics/export", response_class=Response)
+async def export_analytics(
+    admin_id: AdminIdDep, service: AdminServiceDep, days: int = Query(30, ge=1, le=365),
+):
+    try:
+        content = await service.export_analytics(days)
+    except AdminStorageException as error:
+        raise AdminStorageHTTPException from error
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="analytics-{days}d.xlsx"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
 
 @admin_router.get("/analytics/dashboard")
 async def get_analytics_dashboard(

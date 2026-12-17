@@ -22,6 +22,19 @@ class Page(BaseModel, Generic[T]):
     offset: int
 
 
+class NegativeAnswer(BaseModel):
+    id: UUID
+    conversation_id: UUID
+    rated_at: datetime
+    question: str
+    answer: str
+    status: str | None
+
+
+class FeedbackPage(Page[NegativeAnswer]):
+    positive: int
+
+
 class AdminInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 
@@ -113,6 +126,10 @@ class AnalyticsOverviewSchema(BaseModel):
     unanswered_count: int = Field(ge=0, description="Количество вопросов без ответа (переведённых на специалиста)")
     answer_rate: float = Field(ge=0.0, le=100.0, description="Доля успешных ответов системы в процентах (от 0 до 100)")
     open_clusters_count: int = Field(ge=0, description="Количество уникальных неотвеченных тем, ожидающих добавления в базу знаний") 
+
+class UnansweredDismissRequest(AdminInput):
+    cluster_key: str = Field(min_length=1, pattern=r"\S")
+
 
 class UnansweredResolveRequest(AdminInput):
     cluster_key: str = Field(description="Ключ закрываемого кластера неотвеченных вопросов")

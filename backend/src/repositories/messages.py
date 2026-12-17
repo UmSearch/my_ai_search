@@ -1,7 +1,8 @@
 from uuid import UUID
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import String, cast, desc, func, select, text, update
+from sqlalchemy import String, case, cast, desc, func, select, text, update
+from sqlalchemy.orm import aliased
 
 from src.models.messages import MessageORM
 from src.repositories.base import BaseRepository
@@ -17,13 +18,72 @@ class MessageRepository(BaseRepository):
     mapper = MessageDataMapper
     model = MessageORM
 
-    async def get_illustration_context(self, message_id: UUID, filename: str) -> tuple[int | None, bool] | None:
+    async def search_history(self, search, user_id):
+        owner = ConversationORM.support_state["_chat_owner"].as_integer()
+        if user_id is None:
+            # A guest can only search unowned conversations whose UUIDs they know.
+            scope = owner.is_(None) & ConversationORM.id.in_(search.guest_ids)
+        else:
+            scope = owner == user_id
+
+        content = self.model.content
+        position = func.strpos(func.lower(content), func.lower(search.query))
+        start = func.greatest(1, position - 32)
+        length = len(search.query) + 96
+        excerpt = func.concat(
+            case((start > 1, "…"), else_=""),
+            func.substr(content, start, length),
+            case((func.length(content) >= start + length, "…"), else_=""),
+        )
+        query = (
+            select(
+                self.model.conversation_id,
+                self.model.id.label("message_id"),
+                self.model.role,
+                self.model.created_at,
+                excerpt.label("excerpt"),
+            )
+            .join(ConversationORM, ConversationORM.id == self.model.conversation_id)
+            .where(
+                scope, position > 0,
+                ConversationORM.support_state["_chat_deleted"].as_boolean().is_not(True),
+            )
+            .order_by(self.model.created_at.desc(), self.model.id)
+            .offset(search.offset)
+            .limit(search.limit + 1)
+        )
+        rows = (await self._execute(query)).mappings().all()
+        return {"items": rows[:search.limit], "has_more": len(rows) > search.limit}
+
+    async def set_feedback(self, conversation_id: UUID, message_id: UUID, helpful: bool | None):
+        # Replaying a PUT must not move an old vote into a new reporting period.
+        rated_at = None if helpful is None else case(
+            (self.model.helpful.is_(helpful), self.model.rated_at),
+            else_=func.clock_timestamp(),
+        )
+        query = (
+            update(self.model)
+            .where(
+                self.model.conversation_id == conversation_id,
+                self.model.id == message_id,
+                self.model.role == Role.assistant,
+            )
+            .values(helpful=helpful, rated_at=rated_at)
+            .returning(self.model.id)
+        )
+        return (await self._execute(query)).scalar_one_or_none() is not None
+
+    async def get_illustration_context(self, message_id: UUID, filename: str) -> tuple[int | None, bool, bool] | None:
         """Владелец и наличие заявки только для иллюстрации из сохранённого ответа."""
         has_ticket = select(EscalationORM.id).where(
             EscalationORM.conversation_id == self.model.conversation_id
         ).exists()
         query = (
-            select(ConversationORM.support_state["_chat_owner"].as_integer(), has_ticket)
+            select(
+                ConversationORM.support_state["_chat_owner"].as_integer(),
+                has_ticket,
+                ConversationORM.support_state["_chat_deleted"].as_boolean().is_(True),
+            )
             .select_from(self.model)
             .join(ConversationORM, self.model.conversation_id == ConversationORM.id)
             .where(
@@ -33,7 +93,7 @@ class MessageRepository(BaseRepository):
             )
         )
         row = (await self._execute(query)).one_or_none()
-        return (row[0], row[1]) if row is not None else None
+        return tuple(row) if row is not None else None
 
     async def get_messages_by_conversation_id(self, conversation_id: UUID):
         query = (
@@ -74,10 +134,7 @@ class MessageRepository(BaseRepository):
             "offset": offset,
         }
 
-    async def get_unanswered(self, limit=50, offset=0):
-        from sqlalchemy import func
-        from sqlalchemy.orm import aliased
-
+    def _answer_question(self, fallback="Вопрос в истории диалога"):
         previous = aliased(self.model)
         prior_question = (
             select(previous.content)
@@ -91,8 +148,18 @@ class MessageRepository(BaseRepository):
             .correlate(self.model)
             .scalar_subquery()
         )
-        condition = (self.model.role == "assistant") & (
-            self.model.response_meta["status"].astext == "not_found"
+        return func.coalesce(
+            self.model.response_meta["question"].astext,
+            prior_question,
+            fallback,
+        )
+
+    async def get_unanswered(self, limit=50, offset=0):
+        condition = (
+            (self.model.role == Role.assistant)
+            & (self.model.response_meta["status"].astext == "not_found")
+            & self._is_question(self._answer_question(""))
+            & self.model.response_meta["resolved_document_id"].astext.is_distinct_from("dismissed")
         )
         total = (
             await self._execute(
@@ -104,11 +171,7 @@ class MessageRepository(BaseRepository):
                 self.model.id,
                 self.model.conversation_id,
                 self.model.created_at,
-                func.coalesce(
-                    self.model.response_meta["question"].astext,
-                    prior_question,
-                    "Вопрос в истории диалога",
-                ).label("question"),
+                self._answer_question().label("question"),
                 self.model.content.label("answer"),
             )
             .where(condition)
@@ -124,14 +187,52 @@ class MessageRepository(BaseRepository):
             "offset": offset,
         }
 
+    async def feedback_summary(self, since):
+        query = select(
+            func.count().filter(self.model.helpful.is_(True)).label("positive"),
+            func.count().filter(self.model.helpful.is_(False)).label("negative"),
+        ).where(self.model.role == Role.assistant, self.model.rated_at >= since)
+        return dict((await self._execute(query)).mappings().one())
+
+    async def negative_answers(self, since, limit=None, offset=0):
+        query = (
+            select(
+                self.model.id,
+                self.model.conversation_id,
+                self.model.rated_at,
+                self._answer_question().label("question"),
+                self.model.content.label("answer"),
+                self.model.response_meta["status"].astext.label("status"),
+            )
+            .where(
+                self.model.role == Role.assistant,
+                self.model.helpful.is_(False),
+                self.model.rated_at >= since,
+            )
+            .order_by(self.model.rated_at.desc(), self.model.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return (await self._execute(query)).mappings().all()
+
+    @staticmethod
+    def _is_question(value):
+        text = func.btrim(value)
+        # Do not hide short but meaningful ERP terms along with test input.
+        return text.op("~")("[А-Яа-яЁёA-Za-z]") & (
+            (func.length(text) >= 4)
+            | func.lower(text).in_(["1с", "1c", "erp", "ндс", "инн", "упд", "эдо", "ип"])
+        )
+
     def _open_clusters_base(self):
-        raw_q = func.coalesce(self.model.response_meta["question"].astext, "Вопрос в диалоге")
+        raw_q = self._answer_question("")
         norm_q = func.lower(func.trim(raw_q))
                 
         conditions = (
             self.model.role == Role.assistant,
             self.model.response_meta["status"].astext == "not_found",
-            self.model.response_meta["resolved_document_id"].astext.is_(None)
+            self.model.response_meta["resolved_document_id"].astext.is_(None),
+            self._is_question(raw_q),
         )
 
         return raw_q, norm_q, conditions
@@ -190,7 +291,7 @@ class MessageRepository(BaseRepository):
                 "answer_rate": answer_rate,
                 "open_clusters_count": open_clusters_count }
 
-    async def mark_cluster_resolved(self, cluster_key: str, document_id: UUID):
+    async def mark_cluster_resolved(self, cluster_key: str, document_id: UUID | None):
         
         try:
             message_ids = [
@@ -211,16 +312,17 @@ class MessageRepository(BaseRepository):
             stmt = update(self.model).where(
                 self.model.role == Role.assistant, 
                 self.model.response_meta["status"].astext == "not_found",
-                func.lower(func.trim(self.model.response_meta["question"].astext)) == cluster_key.strip().lower()
+                func.lower(func.trim(self._answer_question(""))) == cluster_key.strip().lower()
             )
         
-        stmt = stmt.values(
-            response_meta = self.model.response_meta.op("||")(
-                {"resolved_document_id": str(document_id)}
+        stmt = stmt.where(
+            self.model.response_meta["resolved_document_id"].astext.is_(None)
+        ).values(
+            response_meta=self.model.response_meta.op("||")(
+                {"resolved_document_id": str(document_id) if document_id else "dismissed"}
             )
         )
-
-        await self._execute(stmt)
+        return (await self._execute(stmt)).rowcount
 
     async def get_raw_unanswered(self) -> list[dict]:
         raw_q, _, conditions = self._open_clusters_base()

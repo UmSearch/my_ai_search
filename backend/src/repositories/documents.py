@@ -6,12 +6,35 @@ from src.repositories.base import BaseRepository
 from src.schemas.documents import DocumentAddSchema, DocumentSchema
 
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from src.models.document_chunk import DocumentChunkORM
 
 class DocumentRepository(BaseRepository):
     mapper = DocumentDataMapper
     model = DocumentORM
+
+    async def manual_section(self, heading: str):
+        from src.ai.onec_assets import SOURCE
+        from src.ai.onec_navigation import normalized_heading
+
+        # Match entire last headings, stripping section numbers and typography.
+        # A substring like "заказ" must not pick "заказ поставщику".
+        title = func.regexp_replace(self.model.title, r"(^| → )[0-9]+[.0-9A-ZА-Я]*\s+", r"\1", "g")
+        normalized = func.translate(func.lower(title), 'ё"«»“”', 'е')
+        wanted = normalized_heading(heading)
+        matches = await self.session.execute(
+            select(self.model)
+            .where(
+                self.model.source_type == SOURCE,
+                self.model.is_archived.is_(False),
+                (normalized == wanted) | normalized.endswith(" → " + wanted, autoescape=True),
+            )
+            .limit(2)
+        )
+        docs = matches.scalars().all()
+        if len(docs) == 1:
+            return self.mapper.map_to_domain_entity(docs[0])
+        return None
 
     async def retire_missing_sources(self, source_urls: list[str]) -> None:
         if not source_urls:
@@ -57,22 +80,21 @@ class DocumentRepository(BaseRepository):
         ).scalar_one_or_none()
         return self.mapper.map_to_domain_entity(row) if row else None
 
-    async def get_page(self, limit=50, offset=0, **filter_by):
+    async def get_page(self, limit=50, offset=0, *, q="", **filter_by):
         from sqlalchemy import select, func
         from src.schemas.documents import DocumentSummary
 
         fields = [getattr(self.model, name) for name in DocumentSummary.model_fields]
+        query = select(*fields).filter_by(**filter_by)
+        if q:
+            query = query.where(self.model.title.icontains(q, autoescape=True))
         total = (
-            await self._execute(
-                select(func.count()).select_from(self.model).filter_by(**filter_by)
-            )
+            await self._execute(query.with_only_columns(func.count(), maintain_column_froms=True))
         ).scalar_one()
         rows = (
             (
                 await self._execute(
-                    select(*fields)
-                    .filter_by(**filter_by)
-                    .order_by(self.model.updated_at.desc(), self.model.id)
+                    query.order_by(self.model.updated_at.desc(), self.model.id)
                     .limit(limit)
                     .offset(offset)
                 )

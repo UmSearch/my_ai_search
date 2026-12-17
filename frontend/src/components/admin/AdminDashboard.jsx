@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { adminRequest } from "../../api/client";
-import { Icon } from "../Icons";
-import { errorLabel } from "./AdminPanel";
+import { adminRequest, downloadAnalytics } from "../../api/client";
+import { dateLabel, errorLabel } from "./AdminPanel";
 
 const PERIODS = [
   { days: 1, label: "24 часа" },
@@ -91,12 +90,90 @@ function HourlyChart({ data }) {
   );
 }
 
+function AnswerFeedback({ days }) {
+  const limit = 5;
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setError("");
+    setPage(null);
+    adminRequest(`analytics/feedback?days=${days}&limit=${limit}&offset=${offset}`, { signal: controller.signal })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (offset && offset >= data.total) setOffset(0);
+        else setPage(data);
+      })
+      .catch((e) => { if (!controller.signal.aborted) setError(errorLabel(e)); });
+    return () => controller.abort();
+  }, [days, offset, retry]);
+
+  return (
+    <article className="ad-card ad-chart-box ad-feedback">
+      <div className="ad-chart-head">
+        <h3>Оценки ответов</h3>
+        <span>Учитывается последняя оценка каждого ответа за выбранный период</span>
+      </div>
+      {error ? (
+        <div role="alert">{error} <button className="ad-button" onClick={() => setRetry((n) => n + 1)}>Повторить</button></div>
+      ) : !page ? <div role="status">Загружаем оценки…</div> : (
+        <>
+          <div className="ad-vote-counts">
+            <strong>👍 Полезно · {page.positive}</strong>
+            <strong>👎 Не помогло · {page.total}</strong>
+          </div>
+          {page.total > 0
+            ? <p>Ответы с отрицательной оценкой. Раскройте вопрос, чтобы прочитать ответ.</p>
+            : <p>Отрицательных оценок за этот период нет.</p>}
+          {page.items.map((item) => (
+            <details key={item.id}>
+              <summary>
+                {item.question}
+                <time dateTime={item.rated_at}>{dateLabel(item.rated_at)}</time>
+              </summary>
+              <p>{item.answer}</p>
+            </details>
+          ))}
+          {page.total > limit && (
+            <footer className="ad-pagination ad-no-print">
+              <span>{offset + 1}–{offset + page.items.length} из {page.total}</span>
+              <div>
+                <button className="ad-button" disabled={!offset} aria-label="Предыдущие оценки"
+                  onClick={() => setOffset(offset - limit)}>←</button>
+                <button className="ad-button" disabled={offset + limit >= page.total} aria-label="Следующие оценки"
+                  onClick={() => setOffset(offset + limit)}>→</button>
+              </div>
+            </footer>
+          )}
+        </>
+      )}
+    </article>
+  );
+}
+
 export default function AdminDashboard({ onNavigate }) {
   const [days, setDays] = useState(30);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [rev, setRev] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+
+  async function exportReport() {
+    setExporting(true);
+    setExportError("");
+    try {
+      await downloadAnalytics(days);
+    } catch (e) {
+      setExportError(errorLabel(e));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -120,7 +197,7 @@ export default function AdminDashboard({ onNavigate }) {
         <div>
           <span className="ad-eyebrow">АНАЛИТИКА И КОНТРОЛЬ КАЧЕСТВА</span>
           <h1>Дашборд системы</h1>
-          <p>Сводка по работе RAG-поиска, пикам нагрузки, пробелам в базе знаний и скорости IT-поддержки.</p>
+          <p>Вопросы и оценки за выбранный период. Заявки, специалисты и открытые темы показаны на текущий момент.</p>
         </div>
         <div className="ad-heading-actions ad-no-print">
           <div className="ad-period-switch" role="group" aria-label="Период">
@@ -129,17 +206,23 @@ export default function AdminDashboard({ onNavigate }) {
                 key={p.days}
                 type="button"
                 className={`ad-button${days === p.days ? " ad-primary" : ""}`}
-                onClick={() => setDays(p.days)}
+                disabled={exporting}
+                aria-pressed={days === p.days}
+                onClick={() => { setDays(p.days); setExportError(""); }}
               >
                 {p.label}
               </button>
             ))}
           </div>
           <button type="button" className="ad-button" onClick={() => setRev((v) => v + 1)}>↻ Обновить</button>
-          <button type="button" className="ad-button ad-primary" onClick={() => window.print()}>🖨 Печать / PDF</button>
+          <button type="button" className="ad-button ad-primary" disabled={loading || exporting || !!error} onClick={exportReport}>
+            {exporting ? "Готовим отчёт…" : "Скачать Excel"}
+          </button>
+          <button type="button" className="ad-button" onClick={() => window.print()}>🖨 Печать / PDF</button>
         </div>
       </div>
 
+      {exportError && <div role="alert" className="ad-error">Не удалось скачать отчёт. {exportError}</div>}
       {loading ? (
         <div className="ad-empty" role="status"><span className="ad-spinner" />Собираем аналитику…</div>
       ) : error ? (
@@ -179,6 +262,8 @@ export default function AdminDashboard({ onNavigate }) {
               <small>Всего заявок: {ov.total_tickets ?? 0} · Документов в БЗ: {ov.active_documents_count ?? 0}</small>
             </div>
           </div>
+
+          <AnswerFeedback key={`${days}-${rev}`} days={days} />
 
           {/* Ряд 1: Таймлайн + Почасовая активность */}
           <div className="ad-charts-grid">

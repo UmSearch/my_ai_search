@@ -12,6 +12,7 @@ from src.ai.evidence import (
 )
 from src.ai.illustrations import evidence_text, illustrate_answer
 from src.ai.onec_assets import SOURCE as ONEC_SOURCE
+from src.ai.onec_navigation import heading_for, introduction, matching_menu, menu_excerpt, menu_target
 from src.ai.onec_process import ProcessScope, identify_process
 from src.ai.onec_scope import IncompleteProcedure, keep_exception_conditions, operation_scope, prioritize_interface
 from src.ai.rag_trace import begin_stage, record, search_timer
@@ -113,6 +114,14 @@ class RAGService(BaseService):
         if route == "NOT_FOUND":
             return RAGResultSchema(status=RAGStatus.NOT_FOUND, answer=None,
                                    sources=[], confidence=None, used_chunks=[])
+
+        heading = heading_for(question)
+        target = None if heading else menu_target(question)
+        heading = heading or target
+        if heading:
+            direct = await self._manual_introduction(heading, target)
+            if direct:
+                return direct
 
         started = perf_counter()
         begin_stage("retrieval")
@@ -357,18 +366,30 @@ class RAGService(BaseService):
             perf_counter() - started,
         )
 
-        if not answer_llm.answerable:
-            return await self._unanswered(question, confidence=confidence)
+        if answer_llm.answerable:
+            answer_text = answer_llm.answer or ""
+            titles = getattr(answer_llm, "source_titles", None)
+        else:
+            manual = [
+                (passage, score) for passage, score in ranked_passages
+                if any(getattr(d, "source_type", None) == ONEC_SOURCE and d.title == passage.title
+                       for d in bounded_sources.values())
+            ]
+            path = matching_menu(question, manual)
+            if not path:
+                return await self._unanswered(question, confidence=confidence)
+            title, answer_text = path
+            titles = [title]
 
-        if getattr(answer_llm, "source_titles", None):
-            sources = [source for source in sources if source.title in answer_llm.source_titles]
+        if titles:
+            sources = [source for source in sources if source.title in titles]
             selected_documents = {source.document_id for source in sources}
             selected_chunks = {chunk.chunk_id for chunk, _ in best_chunks if chunk.document_id in selected_documents}
             used_chunks = [chunk for chunk in used_chunks if chunk.chunk_id in selected_chunks]
 
         begin_stage("illustrations")
         answer, illustrations = illustrate_answer(
-            answer_llm.answer or "",
+            answer_text,
             [bounded_sources[s.document_id] for s in sources if s.document_id in bounded_sources],
             picture_limit=1 if single_lookup(question) else None,
         )
@@ -383,6 +404,30 @@ class RAGService(BaseService):
             sources=sources,
             confidence=confidence,
             used_chunks=used_chunks,
+        )
+
+    async def _manual_introduction(self, heading, target=None):
+        repository = getattr(self.db, "documents", None)
+        if not hasattr(repository, "manual_section"):
+            return None
+        doc = await repository.manual_section(heading)
+        if not doc:
+            return None
+        excerpt = menu_excerpt(doc.content, target) if target else introduction(doc.content)
+        if not excerpt:
+            return None
+        chunks = await self.db.document_chunks.get_by_document_id(doc.id)
+        matching = [
+            c for c in chunks if c.content.strip()[:50] in excerpt or excerpt[:50] in c.content
+        ]
+        if not matching:
+            return None
+        answer, illustrations = illustrate_answer(excerpt, [doc])
+        return RAGResultSchema(
+            status=RAGStatus.ANSWERED, answer=answer, illustrations=illustrations,
+            sources=[SourceSchema(document_id=doc.id, chunk_id=matching[0].id,
+                                  title=doc.title, url=doc.source_url, score=1.0)],
+            used_chunks=[RAGChunkSourceSchema(chunk_id=c.id, score=1.0) for c in matching],
         )
 
     async def _retrieve(
