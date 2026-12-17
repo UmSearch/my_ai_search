@@ -1,7 +1,6 @@
 import asyncio
 import threading
 import unittest
-from copy import deepcopy
 from time import perf_counter
 from types import SimpleNamespace
 from unittest.mock import Mock, AsyncMock, patch
@@ -9,8 +8,6 @@ from uuid import uuid4
 
 from src.ai.evidence import EvidencePassage, render_answer, render_evidence_blocks
 from src.middleware import ai_capacity as capacity
-from src.services import atol_support_tree as tree
-from src.services.atol_semantic_router import advance
 from src.services.rag import RAGService
 from src.services.chat import ChatService
 from src.schemas.chat import ChatRequest
@@ -18,42 +15,6 @@ from src.exceptions import AIServiceUnavailableException
 from src.schemas.llm import LLMAnswerSchema
 from src.schemas.vector_search import VectorSearchResultSchema
 from src.schemas.rag import RAGStatus
-
-
-class RoutingRegressionTests(unittest.IsolatedAsyncioTestCase):
-    async def test_qr_descriptions_override_wrong_model_choice(self):
-        for node in ('viki_categories', 'viki_paper', 'viki_print', 'viki_empty'):
-            for message in ('картинка с квадратиками на чеке пропала', 'На чеке нет QR-кода'):
-                with self.subTest(node=node, message=message):
-                    state = tree.initial_state()
-                    state['_atol_tree']['node'] = node
-                    state['_phase'] = 'diagnosing'
-                    state['paper_facts'] = {'paper_present': False}
-                    state['check_result'] = 'Не помогло'
-                    before = deepcopy(state)
-                    model = SimpleNamespace(route_support=Mock(return_value='{"choice":"Бумага закончилась"}'))
-                    proposed, _ = await advance(state, message, [], model)
-                    self.assertEqual(state, before)
-                    self.assertEqual(proposed['_atol_tree']['answer_offer']['label'], 'На чеке нет QR-кода')
-                    model.route_support.assert_not_called()
-                    accepted, _ = await advance(proposed, 'Да, верно', [], model, button=True)
-                    self.assertEqual(accepted['_atol_tree']['node'], 'viki_qr')
-                    if node != 'viki_print':
-                        self.assertNotIn('paper_facts', accepted)
-                        self.assertNotIn('check_result', accepted)
-                    self.assertEqual(accepted['problem'], message)
-
-    async def test_correction_replaces_pending_wrong_offer_and_can_be_rejected(self):
-        state, _ = await advance(tree.initial_state(), 'Вики Принт', [], button=True)
-        state, _ = await advance(state, 'Бумага и протяжка', [], button=True)
-        state['_atol_tree']['answer_offer'] = {
-            'question': 'viki_paper', 'label': 'Бумага закончилась', 'description': 'старое предположение',
-        }
-        model = SimpleNamespace(route_support=Mock(return_value='{"choice":"Бумага закончилась"}'))
-        state, _ = await advance(state, 'На чеке нет QR-кода', [], model)
-        state, _ = await advance(state, 'Нет, выбрать снова', [], button=True)
-        self.assertEqual(state['_atol_tree']['node'], 'viki_paper')
-        self.assertNotIn('answer_offer', state['_atol_tree'])
 
 
 class EvidenceRegressionTests(unittest.TestCase):
@@ -88,6 +49,8 @@ class ModelBudgetTests(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_timeout_returns_promptly_and_holds_lock_until_worker_finishes(self):
+        # Измеряем таймаут уже выполняемой работы, без запуска первого потока Windows.
+        await asyncio.to_thread(lambda: None)
         release, entered = threading.Event(), threading.Event()
         def slow():
             entered.set()
@@ -141,7 +104,7 @@ class ModelBudgetTests(unittest.IsolatedAsyncioTestCase):
         ), conversations=SimpleNamespace(rename_if_default=AsyncMock()), commit=AsyncMock())
         escalation = SimpleNamespace(escalate=AsyncMock())
         service = ChatService(db, SimpleNamespace(answer=AsyncMock(side_effect=TimeoutError)), escalation)
-        with patch('src.services.chat.ConversationService.accessible_state', AsyncMock(return_value={})), patch('src.services.chat.conversation_diagnosis.is_problem', return_value=False):
+        with patch('src.services.chat.ConversationService.accessible_state', AsyncMock(return_value={})):
             with self.assertRaises(AIServiceUnavailableException):
                 await service.send_message(ChatRequest(conversation_id=uuid4(), message='Батарея Пирит'))
         escalation.escalate.assert_not_called()

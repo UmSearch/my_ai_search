@@ -47,13 +47,20 @@ def test_work_and_local_facts_are_separate_from_rewrite():
     assert model.rewrite_query("Где глянуть цены?") == "Где глянуть цены?"
 
 
+def test_off_topic_requires_confirmation_for_colloquial_work_questions():
+    question = "В подборе цифры по остаткам за сегодня или на дату заказа?"
+    model = model_with_outputs("OFF_TOPIC", "WORK")
+    assert model.rewrite_query(question) == question
+    assert model._generate_text.call_args.args[0] == model.TOPIC_CHECK_PROMPT
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("question", "outputs"), [
     ("Сколько будет 2 на 2?", []),
     ("Напиши стих про склад в 1С", ["OFF_TOPIC", "OFF_TOPIC"]),
+    ("Кто написал роман «Война и мир»?", ["OFF_TOPIC", "OFF_TOPIC"]),
 ])
 async def test_off_topic_stops_before_search_and_ticket(question, outputs, monkeypatch):
-    monkeypatch.setattr("src.services.chat.settings.ENABLE_DIAGNOSTICS", False)
     model = model_with_outputs(*outputs)
     search = SimpleNamespace(search=AsyncMock())
     db = SimpleNamespace(
@@ -83,6 +90,7 @@ async def test_colloquial_search_uses_both_queries_and_preserves_source(monkeypa
     original = "Как быстро закинуть товар в заказ?"
     rewrite = "Как добавить товар в заказ?"
     model = model_with_outputs("REWRITE", rewrite, '{"sections":[1]}')
+    model._selection_size = Mock(return_value=100)
     text = "Для подбора товара дважды щёлкните по его строке."
     chunk = VectorSearchResultSchema(
         chunk_id=uuid4(), document_id=uuid4(), chunk_index=0, content=text,

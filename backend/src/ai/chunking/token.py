@@ -1,10 +1,11 @@
 from src.ai.chunking.base import Chunker
-from transformers import AutoTokenizer
 from bisect import bisect_left, bisect_right
 import re
 class TokenChunker(Chunker):
 
     def __init__(self, model_name: str, chunk_size: int, chunk_overlap: int):
+        from transformers import AutoTokenizer
+
         if chunk_size <= 0:
             raise ValueError('Размер нужно иметь')
         if chunk_overlap < 0:

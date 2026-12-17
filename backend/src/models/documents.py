@@ -1,9 +1,7 @@
-from sqlalchemy import Computed
-from sqlalchemy.dialects.postgresql import TSVECTOR
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, Text, func, Boolean, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Computed, DateTime, Index, String, Text, func, Boolean, text
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 
 from src.database import Base
 from sqlalchemy.orm import Mapped, mapped_column
@@ -15,6 +13,15 @@ class DocumentORM(Base):
     source_type: Mapped[str] = mapped_column(String(50), nullable=False)
     source_url: Mapped[str] = mapped_column(Text(), nullable=False)
     title: Mapped[str] = mapped_column(String(512), nullable=False)
+    search_text: Mapped[str | None] = mapped_column(Text, Computed("lower(title)", persisted=True), deferred=True)
+    lexemes: Mapped[str | None] = mapped_column(
+        TSVECTOR, Computed("to_tsvector('russian'::regconfig, lower(title))", persisted=True), deferred=True
+    )
+    __table_args__ = (
+        Index("ix_documents_lexemes", lexemes, postgresql_using="gin"),
+        Index("ix_documents_trgm", search_text, postgresql_using="gin",
+              postgresql_ops={"search_text": "gin_trgm_ops"}),
+    )
     content: Mapped[str] = mapped_column(Text(), nullable=False)
     checksum: Mapped[str] = mapped_column(String(64), nullable=False)
     manufacturer: Mapped[str | None] = mapped_column(String(100))
@@ -31,8 +38,4 @@ class DocumentORM(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False
-    )
-
-    title_terms = mapped_column(
-        TSVECTOR, Computed("to_tsvector('russian', lower(title))", persisted=True), deferred=True
     )

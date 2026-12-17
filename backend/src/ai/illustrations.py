@@ -49,6 +49,7 @@ def _match_lines(lines: set[str], documents: Iterable[DocumentSchema]) -> dict[s
 
 def illustrate_answer(
     answer: str, documents: list[DocumentSchema],
+    *, picture_limit: int | None = None,
 ) -> tuple[str, list[AnswerIllustration]]:
     if not any(getattr(doc, "source_type", None) == SOURCE for doc in documents):
         return answer, []
@@ -79,6 +80,8 @@ def illustrate_answer(
         if match is None:
             continue
         for number in match.following:
+            if picture_limit is not None and len(seen) >= picture_limit:
+                break
             image = match.by_number.get(number)
             filename = image_filename(image.local_path) if image else None
             if not filename or filename in seen:

@@ -118,12 +118,6 @@ def build_report(data, feedback, days):
     )
     _sheet(
         book,
-        "Оборудование",
-        [("Категория", 32), ("Вопросов", 18)],
-        ((r["name"], r["count"]) for r in data["equipment_breakdown"]),
-    )
-    _sheet(
-        book,
         "Заявки",
         [("Статус на дату отчёта", 32), ("Заявок", 18)],
         ((r["status"], r["count"]) for r in data["tickets_by_status"]),

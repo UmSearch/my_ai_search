@@ -85,6 +85,14 @@ def _paragraph(node: Tag) -> str:
     return text
 
 
+def document_checksum(document: DocumentAddSchema) -> str:
+    values = document.model_dump(include={
+        "source_type", "source_url", "title", "content", "software_version", "images",
+    })
+    encoded = json.dumps(values, sort_keys=True, ensure_ascii=False).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def _document(
     url: str, titles: list[str], lines: list[str], pictures: list[DocumentImage]
 ) -> DocumentAddSchema:
@@ -96,8 +104,9 @@ def _document(
         software_version=VERSION,
         images=[image.model_dump() for image in pictures],
     )
-    encoded = json.dumps(values, sort_keys=True, ensure_ascii=False).encode()
-    return DocumentAddSchema(**values, checksum=hashlib.sha256(encoded).hexdigest())
+    document = DocumentAddSchema(**values, checksum="")
+    document.checksum = document_checksum(document)
+    return document
 
 
 def parse_article(page: Page, html: str, files: dict[str, str]) -> list[DocumentAddSchema]:

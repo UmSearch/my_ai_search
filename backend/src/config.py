@@ -33,12 +33,10 @@ class Settings(BaseSettings):
     # OTHER
     MODE: Literal["test", "local", "dev", "prod"] = "local"
     ENABLE_DOCS: bool = False
-    ENABLE_DIAGNOSTICS: bool = False
     DEMO_ROLE_REGISTRATION: bool = False
     BIND_ADDRESS: str = "0.0.0.0"
     LOAD_SEARCH_MODELS: bool = True
     RAG_MODEL_BUDGET_SECONDS: float = Field(default=30, ge=1, le=120)
-    SUPPORT_MODEL_TIMEOUT_SECONDS: float = Field(default=45, ge=1, le=120)
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     AUTH_COOKIE_SECURE: bool = False
     AUTH_TRUSTED_ORIGINS: list[str] = [

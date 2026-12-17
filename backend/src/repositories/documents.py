@@ -36,17 +36,6 @@ class DocumentRepository(BaseRepository):
             return self.mapper.map_to_domain_entity(docs[0])
         return None
 
-    async def get_support_documents(self) -> list[dict]:
-        fields = (
-            "id", "title", "content", "source_url", "checksum", "manufacturer",
-            "equipment_models", "software_version", "page_number",
-        )
-        query = select(*(getattr(self.model, name) for name in fields)).where(
-            self.model.is_archived.is_(False)
-        )
-        rows = await self._execute(query)
-        return [dict(row) for row in rows.mappings().all()]
-
     async def retire_missing_sources(self, source_urls: list[str]) -> None:
         if not source_urls:
             raise ValueError('Cannot replace an index with an empty source list')

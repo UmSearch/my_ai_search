@@ -27,7 +27,6 @@ def local_demo(client, monkeypatch):
     client.headers["host"] = "localhost"
     monkeypatch.setattr(settings, "BIND_ADDRESS", "127.0.0.1")
     monkeypatch.setattr(settings, "DEMO_ROLE_REGISTRATION", True)
-    monkeypatch.setattr(settings, "ENABLE_DIAGNOSTICS", False)
     app.dependency_overrides[get_notification_provider] = lambda: None
     app.dependency_overrides[get_rag_service] = NotFoundFakeRAGService
     return client

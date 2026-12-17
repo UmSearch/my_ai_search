@@ -1,7 +1,5 @@
 import logging
-from src.config import settings
 from src.services.conversation import ConversationService
-from src.services import conversation_diagnosis
 
 from src.schemas.chat import ChatRequest, ChatResponse, SourceResponse, ChatStatus
 from src.services.rag import RAGService
@@ -42,47 +40,11 @@ class ChatService(BaseService):
         for entry in history:
             meta = entry.response_meta
             if meta.get("request_id") == str(data.request_id):
-                if meta.get("question") != data.message or meta.get("choice_id") != data.choice_id:
+                if meta.get("question") != data.message:
                     raise ChatRequestConflictException
                 return ChatResponse.model_validate({**meta["reply"], "message_id": entry.id})
         if not history:
             await self.db.conversations.rename_if_default(data.conversation_id, data.message)
-        state = stored.get("diagnosis", {})
-        active = state and state.get("_phase") not in {"resolved", "cancelled", "ticket_created"}
-        if settings.ENABLE_DIAGNOSTICS and (
-            active or data.choice_id or conversation_diagnosis.is_problem(data.message)
-        ):
-            async def escalate():
-                return await self.escalation_service.escalate(
-                    data.conversation_id, state.get("problem", data.message),
-                    "Диагностика завершена. Переписка сохранена в диалоге.",
-                )
-            transcript = [{"role": entry.role.value, "content": entry.content} for entry in history]
-            state, answer = await conversation_diagnosis.respond(
-                self.db, state, data.message, data.choice_id, transcript, user,
-                getattr(self.rag_service, "llm", None), escalate,
-            )
-            reply = ChatResponse(
-                status=ChatStatus.ANSWERED, answer=answer, confidence=None,
-                choices=conversation_diagnosis.options(state), phase=state["_phase"],
-            )
-            await self.db.messages.add(MessageAddSchema(
-                conversation_id=data.conversation_id, role=Role.user, content=data.message,
-            ))
-            meta = {
-                **reply.model_dump(mode="json"), "question": data.message,
-                "request_id": str(data.request_id), "choice_id": data.choice_id,
-                "reply": reply.model_dump(mode="json"),
-            }
-            saved = await self.db.messages.add(MessageAddSchema(
-                conversation_id=data.conversation_id, role=Role.assistant,
-                content=answer, response_meta=meta,
-            ))
-            stored["diagnosis"] = state
-            await self.db.conversations.save_state(data.conversation_id, stored)
-            await self.db.commit()
-            reply.message_id = saved.id
-            return reply
 
         if self.rag_service is None:
             raise AIServiceUnavailableException
@@ -112,11 +74,10 @@ class ChatService(BaseService):
             escalation = await self.escalation_service.escalate(
                 conversation_id=data.conversation_id,
                 question=data.message,
-                reason="Не найден ответ, подтверждённый документацией.",
+                reason=result.escalation_reason or "Не найден ответ, подтверждённый документацией.",
             )
-            content = (
-                "В документации не найден ответ. Обращение сохранено для специалиста."
-            )
+            reason = result.escalation_reason or "В документации не найден ответ."
+            content = f"{reason} Обращение сохранено для специалиста."
             if escalation.status == Status.sent:
                 content += " Уведомление отправлено."
             elif escalation.status == Status.failed:
@@ -142,7 +103,6 @@ class ChatService(BaseService):
                 role=Role.assistant,
                 response_meta={
                     "request_id": str(data.request_id),
-                    "choice_id": data.choice_id,
                     "reply": response.model_dump(mode="json"),
                     "status": status.value,
                     "question": data.message,

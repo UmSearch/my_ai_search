@@ -51,6 +51,12 @@ def compatible_workplace_scope(passage, question):
     product = r'\b(?:касс[ауеы]|кассой|кассах|кассами|ксо|setretail\w*|settouch\w*|setcentrum\w*)\b'
     if re.search(office, question, re.I) and not re.search(product, question, re.I):
         return bool(re.search(office, passage.ranking_text, re.I))
+    # При комплектации меняют уже собранный заказ. Не переносим эти действия
+    # на обычный ввод товаров в заказ клиента.
+    if (re.search(r"сборк\w* заказ", passage.title, re.I)
+            and re.search(r"\bзаказ\w*", question, re.I)
+            and re.search(r"\b(?:добав|внес|ввест|закин|подб|встав|занес|заполн)\w*", question, re.I)):
+        return bool(re.search(r"\b(?:сбор\w*|собр\w*|комплект\w*|сканир\w*|достав\w*|дистанцион\w*)", question, re.I))
     return True
 
 
@@ -92,12 +98,18 @@ def _units(body):
     return result
 
 
-def collect_evidence(context, question, max_section_chars=4500):
+def collect_evidence(context, question, max_section_chars=4500, *, paragraph_titles=()):
     passages = []
     for block in context.split('\n\n---\n\n'):
         title, _, body = block.partition('\n')
         title = title.removeprefix('Документ: ').strip()
         if not compatible_title(title, question):
+            continue
+        if title in paragraph_titles:
+            # В ИТС абзацы уже выделены при импорте. Ранжируем их до выбора
+            # восьми фрагментов, иначе в LLM попадут целые соседние разделы.
+            passages.extend(split_evidence_blocks([EvidencePassage(title, "", body.strip())],
+                                                  preserve_procedures=True))
             continue
         units = _units(body)
         if len(body) <= 3500 and '[… ]' not in body and 'Раздел документа:' not in body:
@@ -126,6 +138,25 @@ def collect_evidence(context, question, max_section_chars=4500):
             if compatible_workplace_scope(passage, question)]
 
 
+def prioritize_passages(passages, anchors, limit=32):
+    """Сохраняем лучшие совпадения и вводный абзац каждой статьи с назначением документа."""
+    if len(passages) <= limit:
+        return passages
+    introductions = {}
+    for passage in passages:
+        introductions.setdefault(passage.title, passage)
+
+    def priority(passage):
+        for i, (title, text) in enumerate(anchors):
+            if title == passage.title and (passage.text in text or text in passage.text):
+                return i
+        return len(anchors)
+
+    ranked = sorted(passages, key=priority)
+    head = ranked[:limit - min(len(introductions), limit // 4)]
+    return list(dict.fromkeys([*head, *introductions.values(), *ranked]))[:limit]
+
+
 def serialize_evidence(passages):
     return json.dumps({'evidence': [asdict(p) for p in passages]}, ensure_ascii=False)
 
@@ -146,8 +177,14 @@ def deserialize_evidence(context):
 def display_section(section):
     # PDF page headers can end mid-phrase. They are useful for retrieval,
     # but an unfinished label should not be printed as part of the answer.
-    return ' → '.join(part for part in section.split(' → ') if part.strip()
-                     and not re.search(r'\b(?:на|в|во|для|по|с|со|о|об|от|к|из|и|или)\s*$', part, re.I))
+    parts = []
+    for part in section.split(' → '):
+        part = part.strip()
+        if not part or parts and part == parts[-1]:
+            continue
+        if not re.search(r'\b(?:на|в|во|для|по|с|со|о|об|от|к|из|и|или)\s*$', part, re.I):
+            parts.append(part)
+    return ' → '.join(parts)
 
 
 def render_answer(passage):

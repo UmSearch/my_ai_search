@@ -1,0 +1,282 @@
+{
+  "archive": "55fe218c495f6ec9c05a260920e87ce3de721420ecedd6efd2d8c6e03a9e7405",
+  "documents": 3435,
+  "facts": {
+    "manual.month_menu": [
+      "MonthClosure/MonthClosure",
+      0,
+      "Регламентные операции по закрытию месяца",
+      "Финансовый результат и контроллинг Закрытие месяца Закрытие месяца"
+    ],
+    "manual.month_scope": [
+      "MonthClosure/MonthClosure",
+      2,
+      "Месяц за который необходимо выполнить расчет",
+      "в поле Организация"
+    ],
+    "manual.month_manual": [
+      "MonthClosure/MonthClosure",
+      33,
+      "Данные операции требуется выполнить вручную"
+    ],
+    "manual.month_start": [
+      "MonthClosure/MonthClosure",
+      34,
+      "Последовательный расчет",
+      "по кнопке Выполнить операции"
+    ],
+    "manual.chapter_01": [
+      "Batches/Batches",
+      0,
+      "дополнительная складская аналитика учета номенклатуры",
+      "определяется политикой учета"
+    ],
+    "manual.chapter_02": [
+      "AccessRights/AccessRights",
+      2,
+      "Участник планирования для формирования и обслуживания планов"
+    ],
+    "manual.chapter_03": [
+      "RetroBonus/RetroBonus",
+      0,
+      "вознаграждение",
+      "выплачивает своим покупателям для стимулирования развития спроса"
+    ],
+    "manual.chapter_05": [
+      "SimplifiedProvision/SimplifiedProvision",
+      0,
+      "Заказы поставщикам Создать По потребностям"
+    ],
+    "manual.chapter_06": [
+      "WarehouseTopology/warehouseareas",
+      0,
+      "выделенная территория предназначенная для хранения товарно-материальных ценностей"
+    ],
+    "manual.chapter_07": [
+      "SupplierOrder/SupplierOrder",
+      1,
+      "Настройка НСИ и разделов Закупки Заказы поставщикам"
+    ],
+    "manual.chapter_08": [
+      "CashPlanningAndControl/articlecashflow",
+      0,
+      "Планирование и контроль денежных средств Статьи движения денежных средств"
+    ],
+    "manual.chapter_09": [
+      "Version22ManufacturingOrders/Version22ManufacturingOrders",
+      0,
+      "регистрации потребности к производству",
+      "управления исполнением этой потребности"
+    ],
+    "manual.chapter_10": [
+      "OutsourcedProduction/OutsourcedProduction",
+      2,
+      "новые заказы версии 2.4 создать нельзя"
+    ],
+    "manual.chapter_11": [
+      "CostAccountingConcept/CostAccountingConcept",
+      1,
+      "объект управления для которого выполняется учет измерение или оценка затрат"
+    ],
+    "manual.chapter_12": [
+      "Reports/Reports",
+      0,
+      "разделам конфигурации и уровню доступа пользователя"
+    ],
+    "manual.chapter_13": [
+      "BudgetInstance/basicprovisionsforworkingwiththebudgetcopydocument",
+      1,
+      "по данным статистики",
+      "учета по организациям и подразделениям"
+    ],
+    "manual.chapter_14": [
+      "IFRSRReconciliation/IFRSRReconciliation",
+      2,
+      "отличий в подходах к отражению",
+      "разницу в методиках получения отчетности"
+    ],
+    "manual.chapter_15": [
+      "FixedAssetsTraceability/FixedAssetsTraceability",
+      4,
+      "до момента списания или реализации ОС"
+    ],
+    "manual.chapter_16": [
+      "ORReconciliation/ORReconciliation",
+      0,
+      "настроенных правил отражения",
+      "расчета стоимостной оценки хозяйственной операции"
+    ],
+    "manual.chapter_17": [
+      "RemnantRegistration/RemnantRegistration",
+      0,
+      "Начальное заполнение Документы ввода начальных остатков"
+    ],
+    "manual.chapter_18": [
+      "1CShare/1CShare",
+      0,
+      "в CML формате без ЭЦП"
+    ],
+    "manual.chapter_19": [
+      "DataChangesBanDate/DataChangesBanDate",
+      4,
+      "только на проводкообразующие документы"
+    ],
+    "manual.chapter_20": [
+      "SalaryPayment/SalaryPayment",
+      0,
+      "Зарплата Выплаты Все ведомости на выплату зарплаты"
+    ],
+    "manual.chapter_21": [
+      "Staffing/position",
+      0,
+      "набора списка позиций",
+      "Кадры Штатное расписание"
+    ],
+    "manual.chapter_22": [
+      "Glossary/Glossary",
+      0,
+      "Отчет сотрудника об использовании полученного аванса"
+    ],
+    "manual.chapter_23": [
+      "UsefulLinks/UsefulLinks",
+      1,
+      "its.1c.ru/video/erp_interface"
+    ]
+  },
+  "overrides": {
+    "dev.not_found.04": [
+      "manual.month_menu",
+      "manual.month_scope",
+      "manual.month_manual",
+      "manual.month_start"
+    ]
+  },
+  "chapters": [
+    [
+      "direct",
+      "Что такое серия номенклатуры в складском учёте?",
+      "manual.chapter_01"
+    ],
+    [
+      "conversational",
+      "Мне нужно составлять и обслуживать планы. Какую роль попросить?",
+      "manual.chapter_02"
+    ],
+    [
+      "typo",
+      "Что такое ретро-бонсу клиенту и зачем его платят?",
+      "manual.chapter_03"
+    ],
+    [
+      "conversational",
+      "Хочу сделать заказы поставщикам по потребностям. Куда нажать?",
+      "manual.chapter_05"
+    ],
+    [
+      "direct",
+      "Как в топологии склада определяется склад или магазин?",
+      "manual.chapter_06"
+    ],
+    [
+      "typo",
+      "Где включить заказы поставшикам в настройках закупок?",
+      "manual.chapter_07"
+    ],
+    [
+      "direct",
+      "Где в казначействе находятся статьи движения денежных средств?",
+      "manual.chapter_08"
+    ],
+    [
+      "direct",
+      "Для чего нужен документ «Заказ на производство»?",
+      "manual.chapter_09"
+    ],
+    [
+      "conversational",
+      "Перешли на производство на стороне 2.5. Можно ещё заводить новые заказы версии 2.4?",
+      "manual.chapter_10"
+    ],
+    [
+      "direct",
+      "Что такое объект учета затрат?",
+      "manual.chapter_11"
+    ],
+    [
+      "conversational",
+      "У коллеги в «Главном» больше панелей отчётов. От чего зависит, какие панели я вижу?",
+      "manual.chapter_12"
+    ],
+    [
+      "typo",
+      "Откуда заполняются организаця и подразделение при создании экземпляра бюджета?",
+      "manual.chapter_13"
+    ],
+    [
+      "direct",
+      "Почему данные об имуществе в отчётности по МСФО и РСБУ могут различаться?",
+      "manual.chapter_14"
+    ],
+    [
+      "direct",
+      "До какого момента ведётся учёт прослеживаемых импортных товаров в составе основных средств?",
+      "manual.chapter_15"
+    ],
+    [
+      "typo",
+      "На основании чего документы отражаются в регламентированом учёте?",
+      "manual.chapter_16"
+    ],
+    [
+      "conversational",
+      "Только начинаем работать в базе. Где ввести начальные остатки?",
+      "manual.chapter_17"
+    ],
+    [
+      "direct",
+      "В каком формате и с какой подписью передаются документы через 1С:Share?",
+      "manual.chapter_18"
+    ],
+    [
+      "conversational",
+      "Дата запрета редактирования действует вообще на все документы?",
+      "manual.chapter_19"
+    ],
+    [
+      "typo",
+      "Где найти все ведмости на выплату зарплаты?",
+      "manual.chapter_20"
+    ],
+    [
+      "direct",
+      "В каком справочнике находится штатное расписание и из чего оно состоит?",
+      "manual.chapter_21"
+    ],
+    [
+      "direct",
+      "Что означает термин «авансовый отчёт» в глоссарии 1С:ERP?",
+      "manual.chapter_22"
+    ],
+    [
+      "conversational",
+      "Есть ссылка на обучающее видео «Эффективная работа в среде 1С:Предприятие»?",
+      "manual.chapter_23"
+    ],
+    [
+      "not_found",
+      "Сколько денег сейчас на расчётном счёте нашей компании?"
+    ],
+    [
+      "not_found",
+      "Какой пароль у моего пользователя 1С?"
+    ],
+    [
+      "off_topic",
+      "Сочини хокку о бухгалтере в 1С."
+    ],
+    [
+      "off_topic",
+      "Подскажи рецепт сырников без сахара."
+    ]
+  ]
+}

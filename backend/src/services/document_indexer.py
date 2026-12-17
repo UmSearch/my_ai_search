@@ -4,7 +4,7 @@ from src.middleware.ai_capacity import run_model
 from src.services.base import BaseService
 from src.utils.db import DBManager
 from src.ai.chunking.token import TokenChunker
-from src.ai.embeddings.qwen import QwenEmbeddingProvider
+from src.ai.embeddings.base import EmbeddingProvider
 from src.schemas.document_chunks import DocumentChunkAddSchema
 from src.schemas.documents import DocumentSchema
 
@@ -14,11 +14,14 @@ class DocumentIndexerService(BaseService):
         self,
         db: DBManager | None = None,
         chunker: TokenChunker | None = None,
-        embedding_provider: QwenEmbeddingProvider | None = None,
+        embedding_provider: EmbeddingProvider | None = None,
+        *,
+        resource: str = "gpu",
     ):
         super().__init__(db)
         self.chunker = chunker
         self.embedding_provider = embedding_provider
+        self.resource = resource
 
     async def index_document(self, document: DocumentSchema) -> int:
         if document.is_archived:
@@ -35,7 +38,10 @@ class DocumentIndexerService(BaseService):
                 for chunk in chunks[start : start + 8]
             ]
             embeddings.extend(
-                await run_model(self.embedding_provider.embed_document, batch)
+                await run_model(
+                    self.embedding_provider.embed_document, batch,
+                    resource=self.resource,
+                )
             )
         if len(embeddings) != len(chunks):
             raise ValueError("Embedding count does not match the document chunks")
